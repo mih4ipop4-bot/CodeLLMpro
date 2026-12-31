@@ -66,11 +66,18 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       mesaj clar în UI, conversație păstrată), nu doar limite de
       caractere; workflow pregătit local cu job separat `rust-check`
       (cargo test, independent de jobul Android) — de lipit de Mihai.
-- [ ] CI verde cu codul nativ după audit (inclusiv jobul rust-check).
-- [ ] Test pe telefon: răspuns real offline (mod avion), streaming,
-      oprire, închidere/redeschidere, memorie — criterii în
-      docs/TESTARE-ETAPA2.md. Până atunci etapa 2 NU e finalizată:
-      CI verde nu înseamnă inferență validată.
+- [x] Generare validată pe telefon de Mihai (31 decembrie 2026):
+      versiunea instalată răspunde corect, fără blocaje JNI sau erori
+      la generare (după compilarea nativă Release -O3 +
+      armv8.2-a+dotprod). APK-ul funcțional e punct de referință.
+- [ ] Audit de stabilitate și optimizare în curs (docs/AUDIT-STABILITATE.md):
+      conversație 20+ mesaje, răspunsuri lungi/context, STOP,
+      fundal/prim-plan, redeschidere, RAM, erori JNI, compatibilitate
+      modele. Remedieri justificate: cursa STOP/generare următoare,
+      watchdog 180 s cu contoare atomice, trunchiere semnalată (cod 3),
+      reîncercare fără istoric la depășirea bugetului de tokeni.
+      Auditul NU e finalizat fără testele lui Mihai pe telefon;
+      fără funcționalități noi și fără Etapa 3 înainte de închiderea lui.
 - [ ] PR către codellmpro-development doar după validarea pe telefon.
 
 ### Etapa 3 — Experiență de coding (PENDING)
@@ -162,3 +169,10 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   licențe, surse oficiale și stare (activ/planificat etapa 5/candidat),
   legată din README. Documentație de planificare, nu funcționalitate;
   selectorul rămâne etapa 5.
+
+- 2026-12-31: Etapa 2 validată pe telefon de Mihai (modelul răspunde
+  corect, fără blocaje JNI/erori). Pornit auditul de stabilitate și
+  optimizare pe codellmpro-muse (docs/AUDIT-STABILITATE.md), cu
+  remedieri justificate și teste JVM noi; urmează push, CI verde și
+  testele de stabilitate ale lui Mihai pe telefon (20 de mesaje,
+  răspuns lung, STOP, fundal, redeschidere, RAM).
