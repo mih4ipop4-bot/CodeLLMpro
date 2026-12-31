@@ -4,6 +4,13 @@
 > dar inferența reală se validează doar prin testul de mai jos, pe
 > dispozitivul lui Mihai. **CI verde ≠ inferență validată** — compilarea
 > dovedește doar că APK-ul se construiește.
+>
+> **Calea activă de inferență (singura):** `LlamaEngine.kt` → biblioteca
+> `codellm` (JNI C++, `app/src/main/cpp/llama_jni.cpp`) → llama.cpp.
+> Contractul Rust `native-core/src/engine.rs` **NU este conectat la
+> execuție**; arhitectura Rust este o propunere aprobată ca direcție,
+> **NU este implementată**. Migrarea către Rust nu a început; întâi se
+> validează motorul actual pe telefon.
 
 ## Implementat / verificat automat / necesită test pe telefon
 
@@ -18,11 +25,22 @@
 - Prompt ChatML cu istoric plafonat și trunchiere controlată a întrebării
   curente uriașe (cap + coadă + marcaj), fără crash.
 - Contract Rust pregătit (`native-core/src/engine.rs`) și propunerea de
-  integrare în `docs/ARHITECTURA-RUST-LLAMA.md` — neconectat încă.
+  integrare în `docs/ARHITECTURA-RUST-LLAMA.md` — **neconectat la
+  execuție**; calea activă rămâne `LlamaEngine.kt` → `codellm` (JNI C++)
+  → llama.cpp. Arhitectura Rust e direcție aprobată, nu implementare.
+- Buget de tokeni reali: limitele de caractere nu garantează 2048 tokeni,
+  deci nativul verifică după tokenizare; promptul peste buget (context
+  minus rezerva de generare) primește cod distinct (-2), fără decode și
+  fără crash, iar UI-ul afișează mesaj clar în română și păstrează
+  conversația.
 
 **Verificat automat (CI + teste, fără dispozitiv):**
-- Compilare APK + teste unitare JVM (prompt ChatML, trunchiere, config
-  model) în GitHub Actions pe branch.
+- Compilare APK + teste unitare JVM (prompt ChatML, trunchiere, buget de
+  tokeni/maparea codului -2, config model) în GitHub Actions pe branch.
+- Job CI separat `rust-check` (cargo test pe `native-core`), independent
+  de jobul Android și fără a bloca artifactul APK — după ce Mihai lipește
+  workflow-ul actualizat (integrarea nu poate scrie fișiere de workflow).
+  Doar `cargo test`, fără fmt/clippy impuse încă.
 - Semnături llama.cpp b13806 verificate în headerul oficial; nume JNI și
   consistență Kotlin/C++/Rust verificate static.
 - Testele NU dovedesc inferența, viteza sau memoria pe telefon.
@@ -91,8 +109,9 @@
 - [ ] Telefonul nu se încălzește excesiv la o generare de ~30 s.
 
 ### 6. Erori
-- [ ] Întrebare foarte lungă (paste de cod mare): mesaj de eroare clar
-      sau răspuns trunchiat, fără crash.
+- [ ] Întrebare foarte lungă (paste de cod mare): mesaj clar „prea lungă
+      pentru contextul de 2048 tokeni”, conversația păstrată, fără crash;
+      o întrebare scurtă ulterioară funcționează.
 - [ ] Fără spațiu / model șters manual: mesaj clar la încărcare.
 
 ## Raportare
