@@ -38,7 +38,7 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       (confirmat de Mihai la 31 decembrie 2026: „A compilat și acum
       descarcă modelul", apoi trecerea la etapa 2)
 
-### Etapa 2 — Motorul llama.cpp (IN PROGRESS, aprobat de Mihai la 31 decembrie 2026, direct pe main)
+### Etapa 2 — Motorul llama.cpp (IN PROGRESS, aprobat de Mihai la 31 decembrie 2026; lucru exclusiv pe branch-ul codellmpro-muse, fără merge cu codellmpro-development, fundația Rust păstrată)
 
 - [x] Integrare llama.cpp prin JNI (NDK 28.2.13676358, CMake 3.22.1),
       FetchContent la tagul fixat b13806, build doar arm64-v8a, C++17.
@@ -48,10 +48,22 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       top-p 0.9, top-k 40, max 512 tokeni noi,
       fire = min(4, nuclee - 1).
 - [x] Prompt ChatML cu sistem în română, orientat pe coding Kotlin/Rust.
-- [ ] Workflow CI actualizat cu NDK + CMake (Mihai îl lipește manual;
-      integrarea nu poate scrie fișiere de workflow).
-- [ ] CI verde cu codul nativ.
-- [ ] Test pe telefon: răspuns real offline, streaming, oprire.
+- [x] Corecție poziții explicite ale tokenurilor în llama_batch_ext
+      (commit d08dbc2 pe branch; llama_batch_ext_add_token nu deduce
+      pozițiile, se setează cu llama_batch_ext_set_pos).
+- [x] Audit 31 decembrie 2026: API verificat în llama.h la b13806;
+      oprire/închidere care întrerup generarea (flag înainte de lock);
+      generare plafonată la context (prompt + nou ≤ 2048); verificări
+      null (vocab, sampler, memorie); tokenizare/piece cu retry la
+      buffer mic; mmap fără mlock; încărcare cu verificare mărime exactă;
+      prompt ChatML extras în ChatMlPrompt.kt + teste JVM (formatare,
+      nu inferență); ghid de testare în docs/TESTARE-ETAPA2.md.
+- [ ] CI verde cu codul nativ după audit.
+- [ ] Test pe telefon: răspuns real offline (mod avion), streaming,
+      oprire, închidere/redeschidere, memorie — criterii în
+      docs/TESTARE-ETAPA2.md. Până atunci etapa 2 NU e finalizată:
+      CI verde nu înseamnă inferență validată.
+- [ ] PR către codellmpro-development doar după validarea pe telefon.
 
 ### Etapa 3 — Experiență de coding (PENDING)
 
