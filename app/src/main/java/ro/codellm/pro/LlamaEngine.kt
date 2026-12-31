@@ -71,7 +71,10 @@ class LlamaEngine {
      * Aruncă [IllegalStateException] dacă modelul nu e încărcat sau
      * generarea eșuează nativ. Anularea colectării oprește generarea.
      */
-    fun generate(prompt: String): Flow<String> = callbackFlow {
+    fun generate(
+        prompt: String,
+        maxTokens: Int = ResponseLength.default.maxTokens
+    ): Flow<String> = callbackFlow {
         check(isLoaded) { "Modelul nu este încărcat." }
         require(prompt.isNotBlank()) { "Promptul este gol." }
         val job = launch(Dispatchers.Default) {
@@ -101,7 +104,9 @@ class LlamaEngine {
                     trySend(text)
                 }
             }
-            val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8), callback)
+            val result = nativeGenerate(
+                prompt.toByteArray(Charsets.UTF_8), maxTokens, callback
+            )
             watchdog.cancel()
             android.util.Log.i(
                 "CodeLlmPro",
@@ -156,7 +161,9 @@ class LlamaEngine {
 
     // Octeți UTF-8 standard peste JNI (diacritice + emoji 4-octeți intacți).
     private external fun nativeLoad(modelPath: ByteArray, nThreads: Int): Long
-    private external fun nativeGenerate(prompt: ByteArray, callback: TokenCallback): Int
+    private external fun nativeGenerate(
+        prompt: ByteArray, maxTokens: Int, callback: TokenCallback
+    ): Int
     private external fun nativeStop()
     private external fun nativeClose(session: Long)
 
