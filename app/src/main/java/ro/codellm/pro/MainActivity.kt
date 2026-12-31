@@ -176,6 +176,13 @@ fun CodeLlmProApp() {
     }
     var input by remember { mutableStateOf("") }
 
+    // Etapa 2: motorul llama.cpp.
+    val engine = remember { LlamaEngine() }
+    var engineLoading by remember { mutableStateOf(false) }
+    var generating by remember { mutableStateOf(false) }
+    var generationStatus by remember { mutableStateOf("") }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
+
     fun saveCurrentConversation() {
         if (messages.none { it.fromUser }) return
         val now = System.currentTimeMillis()
@@ -209,13 +216,6 @@ fun CodeLlmProApp() {
         if (activeConversationId == conv.id) { activeConversationId = null; messages.clear(); messages.add(ChatMessage(false, "Salut! Cum te pot ajuta cu codul astăzi?")) }
         historyStore.save(conversations)
     }
-
-    // Etapa 2: motorul llama.cpp.
-    val engine = remember { LlamaEngine() }
-    var engineLoading by remember { mutableStateOf(false) }
-    var generating by remember { mutableStateOf(false) }
-    var generationStatus by remember { mutableStateOf("") }
-    var generationJob by remember { mutableStateOf<Job?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
