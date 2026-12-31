@@ -175,9 +175,27 @@ fun CodeLlmProApp() {
             generationJob = scope.launch {
                 try {
                     generationStatus = "Pornesc motorul nativ…"
-                    engine.generate(prompt).collect { chunk ->
-                        val current = messages[answerIndex]
-                        messages[answerIndex] = current.copy(text = current.text + chunk)
+                    try {
+                        engine.generate(prompt).collect { chunk ->
+                            val current = messages[answerIndex]
+                            messages[answerIndex] =
+                                current.copy(text = current.text + chunk)
+                        }
+                    } catch (e: PromptTooLongException) {
+                        // Istoricul dens a depășit bugetul de tokeni:
+                        // o singură reîncercare doar cu întrebarea curentă,
+                        // ca conversația lungă să nu rămână blocată la
+                        // fiecare mesaj următor. Dacă și singură e prea
+                        // lungă, excepția urcă și UI-ul arată mesajul clar.
+                        if (history.size <= 1) throw e
+                        val retryPrompt = LlamaEngine.buildChatMlPrompt(
+                            listOf(true to question)
+                        )
+                        engine.generate(retryPrompt).collect { chunk ->
+                            val current = messages[answerIndex]
+                            messages[answerIndex] =
+                                current.copy(text = current.text + chunk)
+                        }
                     }
                     if (messages[answerIndex].text.isBlank()) {
                         messages[answerIndex] = messages[answerIndex].copy(
@@ -298,9 +316,15 @@ fun CodeLlmProApp() {
                 FilledIconButton(
                     onClick = {
                         if (generating) {
+                            // Doar semnalăm oprirea nativă; NU anulăm jobul
+                            // și NU deblocăm UI-ul aici. Altfel awaitClose
+                            // ar putea apela nativeStop după pornirea
+                            // generării următoare și ar opri-o pe aceea,
+                            // iar două generări s-ar suprapune pe mutex.
+                            // Starea se resetează în finally, după ce
+                            // generarea s-a oprit efectiv (max un token).
+                            generationStatus = "Opresc generarea…"
                             engine.stop()
-                            generationJob?.cancel()
-                            generating = false
                         } else {
                             val question = input.trim()
                             if (question.isEmpty() || engineLoading) return@FilledIconButton
