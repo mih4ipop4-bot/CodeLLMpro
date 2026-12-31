@@ -93,7 +93,7 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 - Ajustare cuantizare/context/fire după rezultatele de pe telefonul lui Mihai.
 - Gestionare erori: spațiu insuficient, model corupt, memorie insuficientă.
 
-### Etapa 5 — Selector de modele (APROBAT de Mihai la 31 decembrie 2026)
+### Etapa 5 — Selector de modele (IN PROGRESS, aprobat de Mihai la 31 decembrie 2026)
 
 - Catalog de modele GGUF în aplicație: descărcare, mărime, RAM recomandat,
   ștergere, alegerea modelului activ; descărcarea existentă (reluare +
@@ -104,6 +104,20 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   3. Opțional ulterior: Qwen3 4B, Llama 3.2 3B, Phi-4 Mini 3.8B,
      DeepSeek-Coder 6.7B, SmolLM2 1.7B / Qwen2.5-Coder 0.5B (telefoane slabe).
 - Avertizare în UI când modelul ales depășește memoria telefonului.
+- [x] Implementat local (31 decembrie 2026): catalog descărcabil
+      Qwen2.5-Coder 0.5B / 1.5B (implicit, migrare fără redesărcare) /
+      3B, mărimi + SHA-256 verificate prin API Hugging Face + HEAD;
+      descărcare generalizată per model (reluare, progres, SHA-256,
+      ștergere); UI Material 3 cu stare per model, activare cu
+      reîncărcarea motorului, avertizare RAM (ActivityManager),
+      identitate system prompt după modelul activ, persistență
+      SharedPreferences; teste JVM ModelCatalogTest.
+- Gemma 3 4B și Llama 3.2 3B excluse din catalogul descărcabil:
+  repo-uri oficiale gated (Gemma verificat 401 la descărcare fără
+  licență/token; Llama fără GGUF oficial) — rămân candidați în
+  docs/MODELE-TELEFON.md.
+- [ ] CI verde + test pe telefon (descărcare 0.5B/3B, comutare,
+      ștergere, avertizare RAM) înainte de DONE.
 
 ### Etapa 6 — Extensii opționale (PENDING, doar la cererea lui Mihai)
 
