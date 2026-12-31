@@ -3,26 +3,46 @@ package ro.codellm.pro
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,17 +53,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import ro.codellm.pro.ui.theme.CodeLlmProTheme
+import ro.codellm.pro.ui.theme.SuccessGreen
+import ro.codellm.pro.ui.theme.Turquoise
+import ro.codellm.pro.ui.theme.TurquoiseDark
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                CodeLlmProApp()
+            CodeLlmProTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    CodeLlmProApp()
+                }
             }
         }
     }
@@ -80,7 +115,8 @@ fun CodeLlmProApp() {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("CODE LLM PRO") }) }
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = { CodeLlmTopBar() }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -99,14 +135,16 @@ fun CodeLlmProApp() {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(messages) { message -> MessageBubble(message) }
             }
 
+            QuickPromptChips(onPromptSelected = { input = it })
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
@@ -114,12 +152,19 @@ fun CodeLlmProApp() {
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("Întreabă despre cod…") },
+                    shape = RoundedCornerShape(28.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    ),
                     maxLines = 4
                 )
-                Button(
+                FilledIconButton(
                     onClick = {
                         val question = input.trim()
-                        if (question.isEmpty()) return@Button
+                        if (question.isEmpty()) return@FilledIconButton
                         messages.add(ChatMessage(fromUser = true, text = question))
                         input = ""
                         // Etapa 1: placeholder. Motorul llama.cpp vine în etapa 2.
@@ -135,11 +180,103 @@ fun CodeLlmProApp() {
                                 }
                             )
                         )
-                    }
+                    },
+                    modifier = Modifier.size(56.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
-                    Text("Trimite")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Trimite"
+                    )
                 }
             }
+
+            Text(
+                text = "Rulează 100% local · Fără internet",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CodeLlmTopBar() {
+    TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = MaterialTheme.colorScheme.onBackground
+        ),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                                    MaterialTheme.colorScheme.surface
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Code,
+                        contentDescription = null,
+                        tint = Turquoise,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = buildAnnotatedString {
+                            append("CODE LLM ")
+                            withStyle(SpanStyle(color = Turquoise)) { append("PRO") }
+                        },
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Qwen2.5-Coder 1.5B · offline",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+fun QuickPromptChips(onPromptSelected: (String) -> Unit) {
+    val prompts = listOf(
+        "Explică codul" to "Explică-mi codul următor: ",
+        "Corectează eroarea" to "Corectează eroarea din codul următor: ",
+        "Scrie o funcție" to "Scrie o funcție Kotlin care "
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(prompts) { (label, template) ->
+            AssistChip(
+                onClick = { onPromptSelected(template) },
+                label = { Text(label) },
+                shape = RoundedCornerShape(16.dp),
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurface
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            )
         }
     }
 }
@@ -148,21 +285,54 @@ fun CodeLlmProApp() {
 fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Model: ${ModelConfig.MODEL_NAME}",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                text = "Descărcare unică de ~1,1 GB de pe Hugging Face. " +
-                    "După aceea aplicația funcționează complet offline.",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            when (state) {
+                is DownloadState.Done -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = SuccessGreen,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Model descărcat și verificat",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "1,12 GB · rulează local",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Text(
+                        text = "Model: ${ModelConfig.MODEL_NAME}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Descărcare unică de ~1,1 GB de pe Hugging Face. " +
+                            "După aceea aplicația funcționează complet offline.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             when (state) {
                 is DownloadState.NotStarted -> {
                     Button(onClick = onDownloadClick) { Text("Descarcă modelul") }
@@ -170,23 +340,41 @@ fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
                 is DownloadState.Downloading -> {
                     LinearProgressIndicator(
                         progress = { state.fraction },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
                         text = "${formatMb(state.downloadedBytes)} / " +
                             "${formatMb(state.totalBytes)} MB " +
                             "(${(state.fraction * 100).toInt()}%)",
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 is DownloadState.Verifying -> {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text("Verific fișierul (SHA-256)…", style = MaterialTheme.typography.bodySmall)
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    Text(
+                        "Verific fișierul (SHA-256)…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 is DownloadState.Done -> {
                     Text(
-                        text = "✓ Model descărcat și verificat. Gata pentru etapa 2 (llama.cpp).",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "Gata pentru etapa 2 (llama.cpp).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 is DownloadState.Failed -> {
@@ -208,21 +396,51 @@ fun MessageBubble(message: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
     ) {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (message.fromUser) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                }
-            )
-        ) {
-            Text(
-                text = message.text,
-                modifier = Modifier.padding(12.dp),
-                fontFamily = if (message.fromUser) FontFamily.Default else FontFamily.Monospace,
-                style = MaterialTheme.typography.bodyMedium
-            )
+        if (message.fromUser) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = 18.dp,
+                            bottomEnd = 6.dp
+                        )
+                    )
+                    .background(
+                        Brush.linearGradient(colors = listOf(TurquoiseDark, Turquoise))
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = message.text,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        } else {
+            Card(
+                modifier = Modifier.widthIn(max = 340.dp),
+                shape = RoundedCornerShape(
+                    topStart = 18.dp,
+                    topEnd = 18.dp,
+                    bottomStart = 6.dp,
+                    bottomEnd = 18.dp
+                ),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = message.text,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
     }
 }
