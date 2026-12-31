@@ -175,9 +175,7 @@ fun CodeLlmProApp() {
             generationJob = scope.launch {
                 try {
                     generationStatus = "Pornesc motorul nativ…"
-                    engine.generate(prompt) { status ->
-                        generationStatus = status
-                    }.collect { chunk ->
+                    engine.generate(prompt).collect { chunk ->
                         val current = messages[answerIndex]
                         messages[answerIndex] = current.copy(text = current.text + chunk)
                     }
