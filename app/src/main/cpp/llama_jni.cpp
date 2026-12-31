@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -195,7 +196,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
     return static_cast<jlong>(session);
 }
 
-// Returnează: 0 = generare încheiată normal (EOS sau limită),
+// Returnează: 0 = generare încheiată normal (EOS),
+// 3 = limită de generare/context atinsă (răspuns posibil trunchiat),
 // 2 = 0 tokeni generați (EOG imediat),
 // 1 = oprită de utilizator, -1 = eroare,
 // -2 = promptul depășește bugetul de tokeni al contextului (2048 minus
@@ -413,6 +415,10 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
          emitted_tokens, stop_reason, result, elapsed_ms(),
          elapsed_ms() > 0 ? emitted_tokens * 1000.0 / elapsed_ms() : 0.0);
     if (result == 0 && emitted_tokens == 0) result = 2;  // 0 tokeni (EOG imediat)
+    // Plafonul de tokeni/context nu mai e silențios: cod distinct 3,
+    // ca UI-ul să poată nota trunchierea (audit stabilitate).
+    if (result == 0 && emitted_tokens > 0 &&
+        std::strcmp(stop_reason, "max_tokens") == 0) result = 3;
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
     return result;
