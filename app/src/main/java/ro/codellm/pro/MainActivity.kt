@@ -108,7 +108,18 @@ fun CodeLlmProApp() {
         )
     }
     var input by remember { mutableStateOf("") }
+    var nativeCoreStatus by remember { mutableStateOf("Verific nucleul Rust…") }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        nativeCoreStatus = try {
+            NativeInference.nativeCoreStatus()
+        } catch (_: LinkageError) {
+            "Nucleul Rust nu este încă inclus în acest APK"
+        } catch (error: Exception) {
+            "Nucleul Rust: ${error.localizedMessage ?: "eroare necunoscută"}"
+        }
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
@@ -197,6 +208,12 @@ fun CodeLlmProApp() {
 
             Text(
                 text = "Rulează 100% local · Fără internet",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+            Text(
+                text = nativeCoreStatus,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
