@@ -1,3 +1,5 @@
+pub mod engine;
+
 use jni::objects::JObject;
 use jni::sys::jstring;
 use jni::JNIEnv;
