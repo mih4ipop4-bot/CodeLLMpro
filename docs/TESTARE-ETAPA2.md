@@ -5,6 +5,45 @@
 > dispozitivul lui Mihai. **CI verde ≠ inferență validată** — compilarea
 > dovedește doar că APK-ul se construiește.
 
+## Implementat / verificat automat / necesită test pe telefon
+
+**Implementat (cod, branch `codellmpro-muse`):**
+- Încărcare GGUF Qwen2.5-Coder 1.5B Q4_K_M cu verificări de fișier/mărime,
+  mmap fără mlock, context 2048, batch 512, fire limitate, CPU only.
+- Generare streaming token cu token, oprire prin flag atomic, închidere
+  cu id de sesiune (dispose vechi nu eliberează un motor nou), eliberare
+  sampler → context → model.
+- Text peste JNI ca octeți UTF-8 standard (diacritice + emoji 4-octeți),
+  fără `NewStringUTF`/`GetStringUTFChars`.
+- Prompt ChatML cu istoric plafonat și trunchiere controlată a întrebării
+  curente uriașe (cap + coadă + marcaj), fără crash.
+- Contract Rust pregătit (`native-core/src/engine.rs`) și propunerea de
+  integrare în `docs/ARHITECTURA-RUST-LLAMA.md` — neconectat încă.
+
+**Verificat automat (CI + teste, fără dispozitiv):**
+- Compilare APK + teste unitare JVM (prompt ChatML, trunchiere, config
+  model) în GitHub Actions pe branch.
+- Semnături llama.cpp b13806 verificate în headerul oficial; nume JNI și
+  consistență Kotlin/C++/Rust verificate static.
+- Testele NU dovedesc inferența, viteza sau memoria pe telefon.
+
+**Necesită test pe telefon (criteriile de mai jos):**
+- Încărcarea reală, prima generare offline, streaming, oprire/reluare,
+  închidere în timpul generării, rotație, memorie, încălzire.
+
+## Limite RAM și dispozitive slabe
+
+- Modelul Q4_K_M are 1,12 GB pe disc; cu mmap fără mlock, paginile se
+  încarcă la cerere și pot fi eliberate sub presiune — dar contextul
+  (2048 tokeni, KV cache), batch-ul și activările cer RAM rezidentă
+  suplimentară, estimat câteva sute de MB peste paginile atinse.
+- Recomandat: telefon arm64 cu **cel puțin 6 GB RAM** pentru experiență
+  stabilă; pe 4 GB RAM sunt posibile închideri de către sistem (OOM
+  killer) la generări lungi — de confirmat pe dispozitiv, nu garantat.
+- Doar arm64-v8a: telefoanele 32-bit nu pot instala aplicația.
+- Viteza depinde de CPU/NEON; `GGML_NATIVE=OFF` e alegerea sigură pentru
+  CI și poate lăsa performanță pe masă (optimizare ulterioară, măsurată).
+
 ## Pregătire
 
 1. Descarcă artifact-ul `code-llm-pro-debug-apk` din ultimul run verde
