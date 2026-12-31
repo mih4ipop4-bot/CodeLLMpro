@@ -45,7 +45,7 @@ bool g_backend_ready = false;
 constexpr int32_t kContextSize = 2048;
 constexpr int32_t kBatchSize = 512;
 constexpr int32_t kMicroBatchSize = 256;  // ubatch mai mic: vârf de memorie mai mic pe telefon
-constexpr int32_t kMaxNewTokens = 512;
+constexpr int32_t kDefaultMaxNewTokens = 512;  // Normal; Scurt=192, Lung=1024 (din Setări)
 
 void free_engine_locked() {
     if (g_engine.ctx != nullptr) {
@@ -205,7 +205,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
 // reali, nu pe caractere; nu se decodează nimic în acest caz.
 JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jobject callback) {
+        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jint max_tokens,
+        jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
         LOGE("Generare fără model încărcat");
@@ -339,9 +340,14 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return -1;
     }
 
-    // Nu depăși contextul: prompt + generat trebuie să încapă în n_ctx.
+    // Limita aleasă de utilizator (Scurt 192 / Normal 512 / Lung 1024),
+    // plafonată de context: prompt + generat trebuie să încapă în n_ctx.
+    // Valoare invalidă (<=0) cade pe implicitul Normal.
+    const int32_t requested = max_tokens > 0 ? max_tokens : kDefaultMaxNewTokens;
     const int32_t max_new = std::min(
-            kMaxNewTokens, kContextSize - n_prompt_final - 1);
+            requested, kContextSize - n_prompt_final - 1);
+    LOGI("Limită generare: cerut=%d efectiv=%d (prompt=%d, context=%d)",
+         requested, max_new, n_prompt_final, kContextSize);
     if (max_new <= 0) {
         llama_sampler_free(sampler);
         llama_batch_ext_free(batch);
