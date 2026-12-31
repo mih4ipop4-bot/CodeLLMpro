@@ -312,7 +312,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
     }
 
-    // Sampler: top-k 40, top-p 0.9, temperatură 0.7.
+    // Sampler: penalizare repetiție (bucla „ătătăt..." observată pe
+    // telefon la 31 decembrie 2026), apoi top-k 40, top-p 0.9,
+    // temperatură 0.7. Penalties primul în lanț, ca în exemplele llama.cpp.
     LOGI("Prompt decodat în %lld ms; începe generarea (prompt=%d tokeni)", elapsed_ms(), n_prompt_final);
     llama_sampler * sampler = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
@@ -325,7 +327,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         llama_sampler_chain_add(sampler, s);
         return true;
     };
-    if (!add_sampler(llama_sampler_init_top_k(40)) ||
+    if (!add_sampler(llama_sampler_init_penalties(
+                llama_vocab_n_tokens(g_engine.vocab), 64, 1.1f, 0.0f, 0.0f)) ||
+        !add_sampler(llama_sampler_init_top_k(40)) ||
         !add_sampler(llama_sampler_init_top_p(0.9f, 1)) ||
         !add_sampler(llama_sampler_init_temp(0.7f)) ||
         !add_sampler(llama_sampler_init_dist(LLAMA_DEFAULT_SEED))) {
