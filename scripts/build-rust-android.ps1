@@ -10,7 +10,12 @@ if (-not (Get-Command cargo-ndk -ErrorAction SilentlyContinue)) {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 try {
-    cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --manifest-path native-core/Cargo.toml --release
+    Push-Location native-core
+    try {
+        cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+    } finally {
+        Pop-Location
+    }
 } finally {
     Pop-Location
 }
