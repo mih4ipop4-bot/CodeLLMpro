@@ -123,3 +123,21 @@ plus întrebarea exactă care l-a declanșat.
 Etapa 2 se marchează DONE doar după ce toate criteriile trec pe telefon.
 Abia atunci se deschide PR către `codellmpro-development` pentru audit
 și integrare ulterioară.
+
+## Simptom raportat: „mesaje goale" (31 decembrie 2026)
+
+Mihai a instalat aplicația și generarea producea bule goale. Cauza nu e
+confirmată pe dispozitiv; în cod, căile posibile erau: EOG imediat
+(primul token generat e token de sfârșit), callback streaming care nu
+livrează fragmente, sau logits lipsă. Întăriri adăugate:
+
+- Callback explicit `object : TokenCallback` în loc de lambda SAM
+  (metoda `onToken` garantat vizibilă pentru JNI).
+- Cod nativ distinct `2` pentru 0 tokeni generați; UI afișează
+  „Modelul nu a generat text (0 tokeni)…" în loc de bulă goală tăcută.
+- Diagnostic logcat, tag `CodeLlmPro`: încărcare, tokeni prompt, primii
+  tokeni generați (id + eog), număr tokeni, motiv oprire
+  (eog/max_tokens/stop/eroare), fragmente/caractere primite în Kotlin.
+
+De raportat de pe telefon: mesajul exact din bulă după noul build și,
+dacă e posibil, `adb logcat | grep CodeLlmPro` pentru o generare.
