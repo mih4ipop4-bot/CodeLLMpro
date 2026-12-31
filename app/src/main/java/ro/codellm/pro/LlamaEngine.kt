@@ -1,6 +1,8 @@
 package ro.codellm.pro
 
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -76,22 +78,27 @@ class LlamaEngine {
         val job = launch(Dispatchers.Default) {
             // Obiect explicit, nu lambda SAM: metoda onToken e garantat
             // vizibilă pentru GetMethodID din JNI.
-            var chunks = 0
-            var chars = 0
-            // Timeout de diagnostic: dacă primul fragment nu vine în
-            // 60 s, oprim generarea și raportăm clar în UI în loc de
-            // bulă goală la nesfârșit (simptom confirmat pe telefon).
+            // Contoare atomice: callback-ul rulează pe firul nativ,
+            // watchdog-ul pe alt fir — variabile simple ar putea fi
+            // citite stale și ar opri o generare legitimă.
+            val chunks = AtomicInteger(0)
+            val chars = AtomicInteger(0)
+            val timedOut = AtomicBoolean(false)
+            // Timeout de diagnostic doar pentru primul fragment, prag
+            // generos (vezi GenerationOutcome): generarea merge confirmat
+            // pe telefon, nu oprim răspunsuri legitime lente.
             val watchdog = launch {
-                delay(60_000)
-                if (chars == 0) {
-                    android.util.Log.e("CodeLlmPro", "Timeout: niciun token în 60 s")
+                delay(GenerationOutcome.FIRST_TOKEN_TIMEOUT_MS)
+                if (chars.get() == 0) {
+                    timedOut.set(true)
+                    android.util.Log.e("CodeLlmPro", "Timeout: niciun token în 180 s")
                     nativeStop()
                 }
             }
             val callback = object : TokenCallback {
                 override fun onToken(text: String) {
-                    chunks++
-                    chars += text.length
+                    chunks.incrementAndGet()
+                    chars.addAndGet(text.length)
                     trySend(text)
                 }
             }
@@ -99,26 +106,21 @@ class LlamaEngine {
             watchdog.cancel()
             android.util.Log.i(
                 "CodeLlmPro",
-                "Generare Kotlin: rezultat=$result fragmente=$chunks caractere=$chars"
+                "Generare Kotlin: rezultat=$result fragmente=${chunks.get()} " +
+                    "caractere=${chars.get()} timeout=${timedOut.get()}"
+            )
+            if (GenerationOutcome.isTruncated(result) && chars.get() > 0) {
+                // Trunchierea la plafon nu mai e silențioasă.
+                trySend(GenerationOutcome.TRUNCATION_NOTE)
+            }
+            val error = GenerationOutcome.errorMessage(
+                result, chars.get(), timedOut.get()
             )
             close(
                 when {
-                    // Prompt peste bugetul de 2048 tokeni (verificat nativ,
-                    // pe tokeni reali): mesaj clar, conversație păstrată.
+                    error == null -> null
                     PromptBudget.isPromptTooLong(result) -> PromptTooLongException()
-                    result == 2 || (result == 0 && chars == 0) ->
-                        IllegalStateException(
-                            "Modelul nu a generat text (0 tokeni). " +
-                                "Încearcă din nou; dacă se repetă, trimite logcat (tag CodeLlmPro)."
-                        )
-                    result == 1 && chars == 0 ->
-                        IllegalStateException(
-                            "Modelul nu a răspuns în 60 de secunde (primul token nu a venit). " +
-                                "Trimite logcat (tag CodeLlmPro) pentru diagnostic."
-                        )
-                    result < 0 ->
-                        IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
-                    else -> null
+                    else -> IllegalStateException(error)
                 }
             )
         }
