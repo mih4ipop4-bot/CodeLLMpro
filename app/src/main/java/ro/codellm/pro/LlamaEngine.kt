@@ -6,6 +6,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -77,6 +78,16 @@ class LlamaEngine {
             // vizibilă pentru GetMethodID din JNI.
             var chunks = 0
             var chars = 0
+            // Timeout de diagnostic: dacă primul fragment nu vine în
+            // 60 s, oprim generarea și raportăm clar în UI în loc de
+            // bulă goală la nesfârșit (simptom confirmat pe telefon).
+            val watchdog = launch {
+                delay(60_000)
+                if (chars == 0) {
+                    android.util.Log.e("CodeLlmPro", "Timeout: niciun token în 60 s")
+                    nativeStop()
+                }
+            }
             val callback = object : TokenCallback {
                 override fun onToken(text: String) {
                     chunks++
@@ -85,6 +96,7 @@ class LlamaEngine {
                 }
             }
             val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8), callback)
+            watchdog.cancel()
             android.util.Log.i(
                 "CodeLlmPro",
                 "Generare Kotlin: rezultat=$result fragmente=$chunks caractere=$chars"
@@ -98,6 +110,11 @@ class LlamaEngine {
                         IllegalStateException(
                             "Modelul nu a generat text (0 tokeni). " +
                                 "Încearcă din nou; dacă se repetă, trimite logcat (tag CodeLlmPro)."
+                        )
+                    result == 1 && chars == 0 ->
+                        IllegalStateException(
+                            "Modelul nu a răspuns în 60 de secunde (primul token nu a venit). " +
+                                "Trimite logcat (tag CodeLlmPro) pentru diagnostic."
                         )
                     result < 0 ->
                         IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
