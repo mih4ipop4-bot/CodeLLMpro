@@ -63,31 +63,42 @@ class LlamaEngine {
         isLoaded
     }
 
-    /** Callback pentru etapele interne ale motorului nativ. */
-    fun interface StatusCallback {
-        fun onStatus(status: String)
-    }
-
     /**
      * Generează răspunsul pentru [prompt] (deja formatat ChatML),
      * emițând bucățile de text pe măsură ce apar.
      * Aruncă [IllegalStateException] dacă modelul nu e încărcat sau
      * generarea eșuează nativ. Anularea colectării oprește generarea.
      */
-    fun generate(prompt: String, onStatus: (String) -> Unit = {}): Flow<String> = callbackFlow {
+    fun generate(prompt: String): Flow<String> = callbackFlow {
         check(isLoaded) { "Modelul nu este încărcat." }
         require(prompt.isNotBlank()) { "Promptul este gol." }
         val job = launch(Dispatchers.Default) {
-            val result = nativeGenerate(
-                prompt.toByteArray(Charsets.UTF_8),
-                { text -> trySend(text) },
-                { status -> onStatus(status) }
+            // Obiect explicit, nu lambda SAM: metoda onToken e garantat
+            // vizibilă pentru GetMethodID din JNI.
+            var chunks = 0
+            var chars = 0
+            val callback = object : TokenCallback {
+                override fun onToken(text: String) {
+                    chunks++
+                    chars += text.length
+                    trySend(text)
+                }
+            }
+            val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8), callback)
+            android.util.Log.i(
+                "CodeLlmPro",
+                "Generare Kotlin: rezultat=$result fragmente=$chunks caractere=$chars"
             )
             close(
                 when {
                     // Prompt peste bugetul de 2048 tokeni (verificat nativ,
                     // pe tokeni reali): mesaj clar, conversație păstrată.
                     PromptBudget.isPromptTooLong(result) -> PromptTooLongException()
+                    result == 2 || (result == 0 && chars == 0) ->
+                        IllegalStateException(
+                            "Modelul nu a generat text (0 tokeni). " +
+                                "Încearcă din nou; dacă se repetă, trimite logcat (tag CodeLlmPro)."
+                        )
                     result < 0 ->
                         IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
                     else -> null
@@ -127,11 +138,7 @@ class LlamaEngine {
 
     // Octeți UTF-8 standard peste JNI (diacritice + emoji 4-octeți intacți).
     private external fun nativeLoad(modelPath: ByteArray, nThreads: Int): Long
-    private external fun nativeGenerate(
-        prompt: ByteArray,
-        callback: TokenCallback,
-        statusCallback: StatusCallback
-    ): Int
+    private external fun nativeGenerate(prompt: ByteArray, callback: TokenCallback): Int
     private external fun nativeStop()
     private external fun nativeClose(session: Long)
 
