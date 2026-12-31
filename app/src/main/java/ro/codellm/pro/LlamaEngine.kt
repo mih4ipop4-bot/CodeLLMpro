@@ -63,17 +63,26 @@ class LlamaEngine {
         isLoaded
     }
 
+    /** Callback pentru etapele interne ale motorului nativ. */
+    fun interface StatusCallback {
+        fun onStatus(status: String)
+    }
+
     /**
      * Generează răspunsul pentru [prompt] (deja formatat ChatML),
      * emițând bucățile de text pe măsură ce apar.
      * Aruncă [IllegalStateException] dacă modelul nu e încărcat sau
      * generarea eșuează nativ. Anularea colectării oprește generarea.
      */
-    fun generate(prompt: String): Flow<String> = callbackFlow {
+    fun generate(prompt: String, onStatus: (String) -> Unit = {}): Flow<String> = callbackFlow {
         check(isLoaded) { "Modelul nu este încărcat." }
         require(prompt.isNotBlank()) { "Promptul este gol." }
         val job = launch(Dispatchers.Default) {
-            val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8)) { text -> trySend(text) }
+            val result = nativeGenerate(
+                prompt.toByteArray(Charsets.UTF_8),
+                { text -> trySend(text) },
+                { status -> onStatus(status) }
+            )
             close(
                 when {
                     // Prompt peste bugetul de 2048 tokeni (verificat nativ,
@@ -118,7 +127,11 @@ class LlamaEngine {
 
     // Octeți UTF-8 standard peste JNI (diacritice + emoji 4-octeți intacți).
     private external fun nativeLoad(modelPath: ByteArray, nThreads: Int): Long
-    private external fun nativeGenerate(prompt: ByteArray, callback: TokenCallback): Int
+    private external fun nativeGenerate(
+        prompt: ByteArray,
+        callback: TokenCallback,
+        statusCallback: StatusCallback
+    ): Int
     private external fun nativeStop()
     private external fun nativeClose(session: Long)
 
