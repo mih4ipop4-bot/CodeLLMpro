@@ -1,42 +1,120 @@
-# CODE LLM PRO
+<div align="center">
 
-Aplicație Android cu LLM **offline** pentru coding, direct pe telefon.
-Fără cont, fără server: după descărcarea unică a modelului, totul rulează local.
+# </> CODE LLM PRO
 
-## Stack
+**Asistent de coding cu LLM offline, direct pe telefon.**
+Fără cont, fără server, fără internet după prima descărcare —
+modelul rulează local, pe dispozitivul tău.
 
-- **Kotlin + Jetpack Compose + Material 3**
-- **Model:** Qwen2.5-Coder-1.5B-Instruct, cuantizare GGUF Q4_K_M (~1,1 GB),
-  descărcat la prima pornire din repo-ul oficial Qwen de pe Hugging Face
-  (licență Apache-2.0), cu verificare SHA-256.
-- **Motor de inferență (etapa 2):** llama.cpp prin JNI.
+[![Android CI](https://github.com/mih4ipop4-bot/CodeLLMpro/actions/workflows/android-ci.yml/badge.svg?branch=codellmpro-muse)](https://github.com/mih4ipop4-bot/CodeLLMpro/actions/workflows/android-ci.yml)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
+![llama.cpp](https://img.shields.io/badge/motor-llama.cpp-000000)
+![Model](https://img.shields.io/badge/model-Qwen2.5--Coder%201.5B-2DD4BF)
+![Licență model](https://img.shields.io/badge/licen%C8%9B%C4%83%20model-Apache--2.0-blue)
 
-## Stadiu
+</div>
 
-**Etapa 1 — scheletul (în lucru):**
+---
 
-- Structură Gradle completă, CI pe GitHub Actions (APK debug ca artifact).
-- Ecran de chat Compose (mesaje, câmp de introducere, buton „Trimite").
-- Descărcare reală a modelului, cu progres, reluare după întrerupere
-  (HTTP Range) și verificare mărime + SHA-256.
-- Răspunsurile din chat sunt deocamdată placeholder — generarea reală
-  vine în etapa 2, odată cu integrarea llama.cpp.
+## Despre
 
-Planul complet, pe etape, e în [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+CODE LLM PRO este o aplicație Android care aduce un model de limbaj
+specializat pe cod **direct pe telefon**. După descărcarea unică a
+modelului la prima pornire, totul funcționează complet offline:
+întrebările și codul tău nu părăsesc niciodată dispozitivul.
 
-## Build
+Proiectul se dezvoltă **etapizat**, cu CI pe GitHub Actions și testare
+pe dispozitiv real la fiecare etapă — o etapă e considerată terminată
+doar după build verde și confirmare pe telefon.
 
-Necesită JDK 17 și Android SDK (platform 36, build-tools 36.0.0):
+## Funcționalități
 
-```bash
-./gradlew assembleDebug testDebugUnitTest
-```
+- 💬 **Chat de coding** cu răspunsuri generate local, token cu token
+  (streaming), cu buton de oprire a generării
+- 🎨 **Temă Material 3 premium** „dark titanium + accente turcoaz":
+  header cu logo, card de stare al modelului, bule de chat, chips rapide
+  („Explică codul", „Corectează eroarea", „Scrie o funcție")
+- ⬇️ **Descărcare sigură a modelului**: progres în timp real, reluare
+  după întrerupere (HTTP Range) și verificare **SHA-256** înainte de
+  activare — un fișier corupt nu ajunge niciodată în motor
+- 🇷🇴 **Prompt de sistem în română**, orientat pe coding Kotlin/Rust
+- 🔒 **100% local**: fără cont, fără telemetrie, fără server
 
-APK-ul debug rezultă în `app/build/outputs/apk/debug/app-debug.apk`.
-În CI, același APK e publicat ca artifact `code-llm-pro-debug-apk`.
+## Captură de ecran
 
-## Cerințe telefon
+> Macheta de design aprobată pentru interfața finală (dark titanium,
+> accente turcoaz, bloc de cod cu evidențiere de sintaxă) este
+> referința vizuală a proiectului; captura din aplicația reală va fi
+> adăugată după testarea etapei 2 pe dispozitiv.
 
-- Android 8.0+ (minSdk 26)
-- ~1,2 GB spațiu liber pentru model
-- Recomandat 4 GB RAM sau mai mult (pentru etapa 2, inferența)
+## Arhitectură
+
+| Strat | Tehnologie |
+|---|---|
+| UI | Kotlin + Jetpack Compose + Material 3 |
+| Motor de inferență | llama.cpp prin JNI (C++17, NDK, CMake), arm64-v8a |
+| Model | GGUF cuantizat, încărcat din stocarea locală |
+| Descărcare | HttpURLConnection, fișier `.part` + reluare, SHA-256 |
+| CI | GitHub Actions: build debug + teste unitare, APK ca artifact |
+
+Parametri de generare (valori sigure implicite): context 2048 tokeni,
+batch 512, temperatură 0.7, top-p 0.9, top-k 40, maximum 512 tokeni
+noi per răspuns, fire de calcul adaptate la procesor.
+
+## Model
+
+| | |
+|---|---|
+| **Model** | Qwen2.5-Coder-1.5B-Instruct |
+| **Cuantizare** | GGUF Q4_K_M (~1,12 GB) |
+| **Sursa** | repo-ul oficial Qwen pe Hugging Face |
+| **Licență** | Apache-2.0 |
+| **Verificare** | mărime exactă + SHA-256 la descărcare |
+
+Modelul **nu** este inclus în APK — se descarcă o singură dată, la
+prima pornire, și rămâne pe dispozitiv.
+
+## Cum rulezi
+
+1. Deschide tab-ul **Actions** al repo-ului și alege cel mai recent
+   run verde „Android CI".
+2. Descarcă artifact-ul **`code-llm-pro-debug-apk`** și instalează
+   APK-ul pe telefon (Android 8.0+, procesor arm64).
+3. La prima pornire, apasă **„Descarcă modelul"** (1,12 GB —
+   recomandat pe Wi-Fi). Descărcarea se poate întrerupe și relua.
+4. După mesajul „Model descărcat și verificat", aplicația
+   funcționează complet offline. Pune o întrebare de cod!
+
+## Roadmap
+
+| Etapă | Conținut | Stare |
+|---|---|---|
+| 1 | Scheletul: chat Compose, descărcare model verificată, temă Material 3, CI | ✅ Terminată, testată pe telefon |
+| 2 | Motorul llama.cpp prin JNI, generare streaming offline | 🔄 În curs — cod implementat, CI în verificare |
+| 3 | Experiență de coding: evidențiere de sintaxă, copiere cod, istoric conversații | ⏳ Planificată |
+| 4 | Testare și optimizare pe telefon: viteză, memorie, baterie | ⏳ Planificată |
+| 5 | Selector de modele: Qwen2.5-Coder 3B, Gemma 3 4B și altele | ⏳ Aprobată, urmează |
+| 6 | Extensii opționale: fine-tuning LoRA, RAG pe proiecte proprii | 💡 La cerere |
+
+Detaliile și jurnalul complet al deciziilor sunt în
+[`DEVELOPMENT_PLAN.md`](DEVELOPMENT_PLAN.md).
+
+## Contribuții și colaborare
+
+Proiectul e dezvoltat în colaborare, pe branch-uri dedicate:
+
+- **`codellmpro-muse`** — motorul llama.cpp, interfața Material 3,
+  selectorul de modele
+- **`codellmpro-development`** — experimente și strat auxiliar
+
+Regula de lucru: câte o etapă pe rând, fără trecere la etapa următoare
+fără aprobare; o etapă se închide doar după CI verde și test pe
+dispozitiv real. Sugestiile și raportările de erori sunt binevenite
+prin Issues.
+
+## Licență
+
+Modelul Qwen2.5-Coder este distribuit sub licența **Apache-2.0** de
+către echipa Qwen. Motorul llama.cpp este open-source (licență MIT).
+Codul aplicației aparține autorului proiectului.
