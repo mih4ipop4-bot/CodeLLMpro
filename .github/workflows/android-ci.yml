@@ -38,7 +38,7 @@ jobs:
         run: cargo install cargo-ndk --locked
 
       - name: Build Rust Android library
-        run: cargo ndk -t arm64-v8a -o app/src/main/jniLibs build --manifest-path native-core/Cargo.toml --release
+        run: cd native-core && cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
 
       - name: Run Rust unit tests
         run: cargo test --manifest-path native-core/Cargo.toml
