@@ -28,6 +28,16 @@ class ChatMlPromptTest {
     }
 
     @Test
+    fun systemPromptStatesIdentityAndRules() {
+        val system = ChatMlPrompt.SYSTEM_PROMPT
+        assertTrue(system.contains("CODE LLM PRO"))
+        assertTrue(system.contains("Qwen2.5-Coder 1.5B"))
+        assertTrue(system.contains("llama.cpp"))
+        assertTrue(system.contains("offline"))
+        assertTrue(system.contains("Nu inventa biblioteci"))
+    }
+
+    @Test
     fun historyIsCappedToLastMessages() {
         val history = (1..20).map { true to "mesaj $it" }
         val prompt = ChatMlPrompt.build(history)
