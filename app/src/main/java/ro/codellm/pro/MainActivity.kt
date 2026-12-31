@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -139,6 +140,10 @@ fun CodeLlmProApp() {
     var activeModel by remember {
         mutableStateOf(ModelCatalog.resolve(prefs.getString("active_model_id", null)))
     }
+    // Lungimea răspunsului (Scurt/Normal/Lung), persistată; implicit Normal.
+    var responseLength by remember {
+        mutableStateOf(ResponseLength.resolve(prefs.getString("response_length", null)))
+    }
     var showModels by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
@@ -176,13 +181,6 @@ fun CodeLlmProApp() {
     }
     var input by remember { mutableStateOf("") }
 
-    // Etapa 2: motorul llama.cpp.
-    val engine = remember { LlamaEngine() }
-    var engineLoading by remember { mutableStateOf(false) }
-    var generating by remember { mutableStateOf(false) }
-    var generationStatus by remember { mutableStateOf("") }
-    var generationJob by remember { mutableStateOf<Job?>(null) }
-
     fun saveCurrentConversation() {
         if (messages.none { it.fromUser }) return
         val now = System.currentTimeMillis()
@@ -216,6 +214,13 @@ fun CodeLlmProApp() {
         if (activeConversationId == conv.id) { activeConversationId = null; messages.clear(); messages.add(ChatMessage(false, "Salut! Cum te pot ajuta cu codul astăzi?")) }
         historyStore.save(conversations)
     }
+
+    // Etapa 2: motorul llama.cpp.
+    val engine = remember { LlamaEngine() }
+    var engineLoading by remember { mutableStateOf(false) }
+    var generating by remember { mutableStateOf(false) }
+    var generationStatus by remember { mutableStateOf("") }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -271,7 +276,7 @@ fun CodeLlmProApp() {
                 try {
                     generationStatus = "Pornesc motorul nativ…"
                     try {
-                        engine.generate(prompt).collect { chunk ->
+                        engine.generate(prompt, responseLength.maxTokens).collect { chunk ->
                             val current = messages[answerIndex]
                             messages[answerIndex] =
                                 current.copy(text = current.text + chunk)
@@ -286,7 +291,7 @@ fun CodeLlmProApp() {
                         val retryPrompt = LlamaEngine.buildChatMlPrompt(
                             listOf(true to question), activeModel.shortName
                         )
-                        engine.generate(retryPrompt).collect { chunk ->
+                        engine.generate(retryPrompt, responseLength.maxTokens).collect { chunk ->
                             val current = messages[answerIndex]
                             messages[answerIndex] =
                                 current.copy(text = current.text + chunk)
@@ -576,6 +581,23 @@ fun CodeLlmProApp() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("CODE LLM PRO 0.1.0 · motor llama.cpp · complet offline după descărcarea modelului.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Lungimea răspunsului", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ResponseLength.entries.forEach { option ->
+                            FilterChip(
+                                selected = responseLength == option,
+                                onClick = {
+                                    responseLength = option
+                                    prefs.edit().putString("response_length", option.id).apply()
+                                },
+                                label = { Text("${option.label} · ${option.maxTokens}") }
+                            )
+                        }
+                    }
+                    Text("Scurt răspunde mai repede; Lung scrie mai mult, " +
+                        "plafonat de contextul de 2048 tokeni.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = { showSettings = false; showModels = true }) { Text("Modele") }
