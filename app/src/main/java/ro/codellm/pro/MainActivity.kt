@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -34,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ro.codellm.pro.ui.theme.CodeLlmProTheme
 import ro.codellm.pro.ui.theme.SuccessGreen
@@ -108,21 +112,88 @@ fun CodeLlmProApp() {
         )
     }
     var input by remember { mutableStateOf("") }
-    var nativeCoreStatus by remember { mutableStateOf("Verific nucleul Rust…") }
-    val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) {
-        nativeCoreStatus = try {
-            NativeInference.nativeCoreStatus()
-        } catch (_: LinkageError) {
-            "Nucleul Rust nu este încă inclus în acest APK"
-        } catch (error: Exception) {
-            "Nucleul Rust: ${error.localizedMessage ?: "eroare necunoscută"}"
+    // Etapa 2: motorul llama.cpp.
+    val engine = remember { LlamaEngine() }
+    var engineLoading by remember { mutableStateOf(false) }
+    var generating by remember { mutableStateOf(false) }
+    var generationJob by remember { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            engine.stop()
+            scope.launch { engine.close() }
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    fun ensureEngineLoaded(onReady: () -> Unit) {
+        if (engine.isLoaded) {
+            onReady()
+            return
+        }
+        if (!downloader.isModelReady()) {
+            messages.add(
+                ChatMessage(
+                    fromUser = false,
+                    text = "Modelul nu e descărcat încă. Descarcă-l mai întâi " +
+                        "din secțiunea de sus, apoi întreabă-mă din nou."
+                )
+            )
+            return
+        }
+        engineLoading = true
+        scope.launch {
+            val ok = engine.load(downloader.modelFile)
+            engineLoading = false
+            if (ok) {
+                onReady()
+            } else {
+                messages.add(
+                    ChatMessage(
+                        fromUser = false,
+                        text = "Nu am putut încărca modelul. Verifică spațiul " +
+                            "liber și memoria telefonului, apoi încearcă din nou."
+                    )
+                )
+            }
+        }
+    }
+
+    fun sendQuestion(question: String) {
+        messages.add(ChatMessage(fromUser = true, text = question))
+        ensureEngineLoaded {
+            val history = messages.map { it.fromUser to it.text }
+            val prompt = LlamaEngine.buildChatMlPrompt(history)
+            val answerIndex = messages.size
+            messages.add(ChatMessage(fromUser = false, text = ""))
+            generating = true
+            generationJob = scope.launch {
+                try {
+                    engine.generate(prompt).collect { chunk ->
+                        val current = messages[answerIndex]
+                        messages[answerIndex] = current.copy(text = current.text + chunk)
+                    }
+                    if (messages[answerIndex].text.isBlank()) {
+                        messages[answerIndex] = messages[answerIndex].copy(
+                            text = "(generare oprită)"
+                        )
+                    }
+                } catch (e: Exception) {
+                    val current = messages[answerIndex]
+                    messages[answerIndex] = current.copy(
+                        text = (current.text + "\n\n[Eroare: ${e.message ?: "generarea a eșuat"}]").trim()
+                    )
+                } finally {
+                    generating = false
+                    generationJob = null
+                }
+            }
+        }
+    }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
+        if (messages.isNotEmpty()) listState.scrollToItem(messages.lastIndex)
     }
 
     Scaffold(
@@ -142,6 +213,24 @@ fun CodeLlmProApp() {
                     scope.launch { downloader.download { downloadState = it } }
                 }
             )
+
+            if (engineLoading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = "Se încarcă modelul…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
             LazyColumn(
                 state = listState,
@@ -174,46 +263,45 @@ fun CodeLlmProApp() {
                 )
                 FilledIconButton(
                     onClick = {
-                        val question = input.trim()
-                        if (question.isEmpty()) return@FilledIconButton
-                        messages.add(ChatMessage(fromUser = true, text = question))
-                        input = ""
-                        // Etapa 1: placeholder. Motorul llama.cpp vine în etapa 2.
-                        messages.add(
-                            ChatMessage(
-                                fromUser = false,
-                                text = if (downloadState is DownloadState.Done) {
-                                    "Modelul e descărcat. Motorul de generare (llama.cpp) " +
-                                        "vine în etapa 2 — atunci răspund cu adevărat."
-                                } else {
-                                    "Modelul nu e încă descărcat — etapa 2. " +
-                                        "Descarcă-l mai întâi din secțiunea de sus."
-                                }
-                            )
-                        )
+                        if (generating) {
+                            engine.stop()
+                            generationJob?.cancel()
+                            generating = false
+                        } else {
+                            val question = input.trim()
+                            if (question.isEmpty() || engineLoading) return@FilledIconButton
+                            input = ""
+                            sendQuestion(question)
+                        }
                     },
                     modifier = Modifier.size(56.dp),
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = if (generating) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        contentColor = if (generating) {
+                            MaterialTheme.colorScheme.onError
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        }
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Trimite"
+                        imageVector = if (generating) {
+                            Icons.Filled.Close
+                        } else {
+                            Icons.AutoMirrored.Filled.Send
+                        },
+                        contentDescription = if (generating) "Oprește generarea" else "Trimite"
                     )
                 }
             }
 
             Text(
                 text = "Rulează 100% local · Fără internet",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            Text(
-                text = nativeCoreStatus,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -389,7 +477,7 @@ fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
                 }
                 is DownloadState.Done -> {
                     Text(
-                        text = "Gata pentru etapa 2 (llama.cpp).",
+                        text = "Motorul llama.cpp răspunde offline, direct pe telefon.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
