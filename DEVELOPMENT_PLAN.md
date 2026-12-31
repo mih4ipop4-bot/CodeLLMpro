@@ -116,3 +116,9 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   implementat local (JNI + streaming + oprire), necompilat încă —
   urmează push, workflow actualizat de Mihai cu NDK/CMake, CI verde,
   test pe telefon.
+- 2026-12-31: colaborare pe branch-uri (codellmpro-muse /
+  codellmpro-development), etapa 2 urcată pe codellmpro-muse, CI refăcut
+  (NDK 28.2 + CMake) și în verificare. Adăugate: iconiță adaptivă
+  vectorială (</> turcoaz pe charcoal-blue, ca macheta aprobată) și
+  README profesional de repo (badge-uri, arhitectură, roadmap 1-6).
+  Implementat local, urmează push + CI verde + test pe telefon.
