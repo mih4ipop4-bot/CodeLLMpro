@@ -33,8 +33,10 @@ doar după build verde și confirmare pe telefon.
 - 💬 **Chat de coding** cu răspunsuri generate local, token cu token
   (streaming), cu buton de oprire a generării
 - 🎨 **Temă Material 3 premium** „dark titanium + accente turcoaz":
-  header cu logo, card de stare al modelului, bule de chat, chips rapide
+  sertar lateral cu istoric de conversații salvat local, chat nou,
+  setări și ajutor, bule de chat, chips rapide
   („Explică codul", „Corectează eroarea", „Scrie o funcție")
+- 🧩 **Blocuri de cod** cu evidențiere sintactică și buton de copiere
 - ⬇️ **Descărcare sigură a modelului**: progres în timp real, reluare
   după întrerupere (HTTP Range) și verificare **SHA-256** înainte de
   activare — un fișier corupt nu ajunge niciodată în motor
