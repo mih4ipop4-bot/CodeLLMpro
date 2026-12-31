@@ -157,3 +157,8 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   `docs/ARHITECTURA-RUST-LLAMA.md`, de aprobat. Fundația Rust păstrată.
 - Etapa 2 rămâne IN PROGRESS: inferența pe telefon NU a fost testată;
   PR către `codellmpro-development` doar după validarea pe dispozitiv.
+- 2026-12-31: adăugată lista de modele pentru telefon
+  (`docs/MODELE-TELEFON.md`): 13 modele GGUF cu mărimi/RAM orientative,
+  licențe, surse oficiale și stare (activ/planificat etapa 5/candidat),
+  legată din README. Documentație de planificare, nu funcționalitate;
+  selectorul rămâne etapa 5.
