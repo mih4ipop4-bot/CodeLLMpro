@@ -202,3 +202,7 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   remedieri justificate și teste JVM noi; urmează push, CI verde și
   testele de stabilitate ale lui Mihai pe telefon (20 de mesaje,
   răspuns lung, STOP, fundal, redeschidere, RAM).
+- 2026-12-31: setare de lungime a răspunsului în Setări (Scurt 192 /
+  Normal 512 implicit / Lung 1024 tokeni, plafonat de contextul 2048
+  minus prompt), persistată; cerută de Mihai după testul cu modelul 3B
+  (pornește greu, scrie lung). Teste JVM pentru mapare/plafonare.
