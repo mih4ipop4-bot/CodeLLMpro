@@ -78,12 +78,15 @@ prima pornire, și rămâne pe dispozitiv.
 
 ## Modele
 
-Pe lângă modelul activ, alte modele GGUF pot rula pe telefon prin
+Selectorul de modele (etapa 5, în curs de validare) oferă în aplicație
+Qwen2.5-Coder 0.5B, 1.5B (implicit) și 3B, cu descărcare verificată
+SHA-256, ștergere și avertizare RAM. Alte modele GGUF pot rula pe telefon prin
 llama.cpp (Qwen2.5-Coder 3B/7B, Gemma 3, Llama 3.2, Phi-4 Mini și
 altele) — lista completă, cu mărimi, RAM recomandat și cum alegi
 modelul după telefon și scop, e în
-[`docs/MODELE-TELEFON.md`](docs/MODELE-TELEFON.md). Selectorului de
-modele din etapa 5 îi revine adăugarea lor în aplicație.
+[`docs/MODELE-TELEFON.md`](docs/MODELE-TELEFON.md), inclusiv de ce
+Gemma 3 4B și Llama 3.2 3B (repo-uri oficiale gated) nu sunt încă în
+catalogul descărcabil.
 
 ## Cum rulezi
 
@@ -104,7 +107,7 @@ modele din etapa 5 îi revine adăugarea lor în aplicație.
 | 2 | Motorul llama.cpp prin JNI, generare streaming offline | 🔄 În curs — cod implementat, CI în verificare |
 | 3 | Experiență de coding: evidențiere de sintaxă, copiere cod, istoric conversații | ⏳ Planificată |
 | 4 | Testare și optimizare pe telefon: viteză, memorie, baterie | ⏳ Planificată |
-| 5 | Selector de modele: Qwen2.5-Coder 3B, Gemma 3 4B și altele | ⏳ Aprobată, urmează |
+| 5 | Selector de modele: Qwen2.5-Coder 0.5B/1.5B/3B descărcabile | 🔄 Implementată, în validare pe telefon |
 | 6 | Extensii opționale: fine-tuning LoRA, RAG pe proiecte proprii | 💡 La cerere |
 
 Detaliile și jurnalul complet al deciziilor sunt în
