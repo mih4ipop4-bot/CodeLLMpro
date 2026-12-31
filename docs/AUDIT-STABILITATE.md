@@ -160,3 +160,21 @@ neschimbați față de versiunea validată pe telefon.
 
 Raportează ✅/❌ per punct, cu telefon/RAM/Android și orice închidere
 de sistem. Auditul se închide doar după aceste rezultate.
+
+## Bug UI: tastatura acoperea câmpul de introducere (31 decembrie 2026)
+
+- **Simptom confirmat pe telefon (captură):** la deschiderea tastaturii,
+  aceasta stătea peste zona de jos (chips + câmp de introducere +
+  buton de trimitere); utilizatorul nu vedea ce scrie.
+- **Cauză:** cu targetSdk 36 fereastra e edge-to-edge, deci
+  `windowSoftInputMode="adjustResize"` (prezent în manifest) nu mai
+  micșorează conținutul Compose; lipsea tratarea inset-ului IME.
+- **Remediu:** `Scaffold(contentWindowInsets = WindowInsets(0,0,0,0))`
+  și pe coloana principală `Modifier.navigationBarsPadding()
+  .imePadding()`, astfel încât zona de jos urcă deasupra tastaturii,
+  iar lista de mesaje (weight 1f) se micșorează. Layoutul și tema
+  Material 3 sunt neschimbate; manifestul rămâne `adjustResize`.
+- **De confirmat pe telefon:** deschide tastatura și scrie un mesaj
+  lung (mai multe rânduri) — câmpul, chips-urile și butonul de
+  trimitere trebuie să fie vizibile deasupra tastaturii; închide
+  tastatura — layoutul revine la forma inițială, fără spațiu gol jos.
