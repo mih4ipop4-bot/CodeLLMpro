@@ -180,6 +180,12 @@ fun CodeLlmProApp() {
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
+                } catch (e: PromptTooLongException) {
+                    // Mesaj clar, conversația rămâne; utilizatorul poate
+                    // scurta codul lipit sau începe o conversație nouă.
+                    messages[answerIndex] = messages[answerIndex].copy(
+                        text = e.message ?: PromptBudget.TOO_LONG_MESSAGE
+                    )
                 } catch (e: Exception) {
                     val current = messages[answerIndex]
                     messages[answerIndex] = current.copy(
