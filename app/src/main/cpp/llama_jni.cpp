@@ -194,16 +194,21 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
 }
 
 // Returnează: 0 = generare încheiată normal (EOS sau limită),
+// 2 = 0 tokeni generați (EOG imediat),
 // 1 = oprită de utilizator, -1 = eroare,
 // -2 = promptul depășește bugetul de tokeni al contextului (2048 minus
 // rezerva minimă de generare) — verificat după tokenizare, pe tokeni
 // reali, nu pe caractere; nu se decodează nimic în acest caz.
 JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt,
-        jobject callback, jobject status_callback) {
-    // Inițializăm callback-urile ÎNAINTE de mutex: dacă o altă operație
-    // ține lock-ul, UI-ul poate distinge așteptarea de un JNI blocat.
+        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jobject callback) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
+        LOGE("Generare fără model încărcat");
+        return -1;
+    }
+    g_stop.store(false);
+
     jclass callback_class = env->GetObjectClass(callback);
     jmethodID on_token = env->GetMethodID(
             callback_class, "onToken", "(Ljava/lang/String;)V");
@@ -214,33 +219,6 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return -1;
     }
     env->DeleteLocalRef(callback_class);
-
-    jclass status_class = env->GetObjectClass(status_callback);
-    jmethodID on_status = env->GetMethodID(
-            status_class, "onStatus", "(Ljava/lang/String;)V");
-    if (on_status == nullptr) {
-        LOGE("Callback-ul de status nu are metoda onStatus(String)");
-        if (env->ExceptionCheck()) env->ExceptionClear();
-        env->DeleteLocalRef(status_class);
-        return -1;
-    }
-    env->DeleteLocalRef(status_class);
-    auto report_status = [&](const char * message) {
-        jstring value = string_from_utf8(env, message);
-        if (value != nullptr) {
-            env->CallVoidMethod(status_callback, on_status, value);
-            env->DeleteLocalRef(value);
-        }
-        if (env->ExceptionCheck()) env->ExceptionClear();
-    };
-    report_status("JNI apelat; aștept accesul la motor…");
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
-        LOGE("Generare fără model încărcat");
-        return -1;
-    }
-    g_stop.store(false);
-    report_status("Motor disponibil. Pregătesc promptul…");
 
     std::string prompt_str;
     if (!bytes_from_jbyte_array(env, prompt, prompt_str)) return -1;
@@ -271,7 +249,6 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     prompt_tokens.resize(n_prompt_tokens);
     const int32_t n_prompt_final = n_prompt_tokens;
     LOGI("Prompt tokenizat: %d tokeni", n_prompt_final);
-    report_status(("Prompt tokenizat: " + std::to_string(n_prompt_final) + " tokeni").c_str());
 
     // Buget de tokeni reali (nu caractere): promptul trebuie să lase
     // rezerva minimă de generare în contextul de 2048. Peste buget:
@@ -306,18 +283,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             const bool want_logits = last_logits && i == count - 1;
             if (!llama_batch_ext_set_output_logits(batch, idx, want_logits)) return false;
         }
-        report_status(("Încep procesarea llama.cpp la poziția " +
-                       std::to_string(first_pos) + " (" +
-                       std::to_string(count) + " tokeni)…").c_str());
-        const int32_t decode_result =
-                llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
-        report_status(("Procesarea llama.cpp s-a încheiat la poziția " +
-                       std::to_string(first_pos) + ", cod " +
-                       std::to_string(decode_result)).c_str());
-        return decode_result == 0;
+        return llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
     };
 
-    report_status("Evaluez promptul în llama.cpp…");
     // Promptul, în bucăți de kBatchSize; logits doar la ultimul token.
     for (int32_t offset = 0; offset < n_prompt_final; offset += kBatchSize) {
         if (g_stop.load()) {
@@ -325,8 +293,6 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             return 1;
         }
         const int32_t chunk = std::min(kBatchSize, n_prompt_final - offset);
-        report_status(("Evaluez promptul: " + std::to_string(offset + chunk) +
-                       "/" + std::to_string(n_prompt_final) + " tokeni").c_str());
         const bool is_last = offset + chunk == n_prompt_final;
         if (!decode_tokens(prompt_tokens.data() + offset, chunk, offset, is_last)) {
             LOGE("llama_process a eșuat la prompt (offset %d)", offset);
@@ -337,14 +303,12 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
 
     // Sampler: top-k 40, top-p 0.9, temperatură 0.7.
     LOGI("Începe generarea; prompt=%d tokeni", n_prompt_final);
-    report_status("Prompt evaluat. Generez primul token…");
     llama_sampler * sampler = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
     if (sampler == nullptr) {
         llama_batch_ext_free(batch);
         return -1;
     }
-    report_status("Inițializez samplerul pentru primul token…");
     auto add_sampler = [&](llama_sampler * s) -> bool {
         if (s == nullptr) return false;
         llama_sampler_chain_add(sampler, s);
@@ -369,25 +333,34 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return -2;  // promptul a consumat tot contextul
     }
 
-    report_status("Sampler inițializat. Încep generarea tokenilor…");
     std::string pending;
     jint result = 0;
+    int32_t emitted_tokens = 0;
+    const char * stop_reason = "max_tokens";
     for (int32_t generated = 0; generated < max_new; ++generated) {
         if (g_stop.load()) {
             result = 1;
+            stop_reason = "stop";
             break;
         }
-        if (generated == 0) report_status("Calculez primul token…");
+        if (generated == 0 && llama_get_logits_ith(g_engine.ctx, -1) == nullptr) {
+            LOGE("Logits lipsesc la ultimul token de prompt");
+            result = -1;
+            stop_reason = "no_logits";
+            break;
+        }
         const llama_token token =
                 llama_sampler_sample(sampler, g_engine.ctx, -1);
-        if (generated == 0) {
-            report_status(("Primul token calculat: " +
-                           std::to_string(static_cast<int32_t>(token))).c_str());
+        if (generated < 8) {
+            LOGI("Token generat #%d: id=%d eog=%d", generated, token,
+                 llama_vocab_is_eog(g_engine.vocab, token) ? 1 : 0);
         }
         if (token == LLAMA_TOKEN_NULL ||
             llama_vocab_is_eog(g_engine.vocab, token)) {
+            stop_reason = token == LLAMA_TOKEN_NULL ? "null_token" : "eog";
             break;
         }
+        ++emitted_tokens;
 
         std::string piece(256, '\0');
         int32_t piece_len = llama_token_to_piece(
@@ -403,15 +376,15 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
         if (generated < 8 || generated % 32 == 0) {
             LOGI("Generare progres: token=%d, piece_len=%d", generated, piece_len);
-            report_status(("Generez răspunsul: " + std::to_string(generated + 1) +
-                           " tokeni").c_str());
         }
         if (piece_len > 0) {
             pending.append(piece.data(), piece_len);
             flush_utf8(env, callback, on_token, pending, false);
             if (env->ExceptionCheck()) {
+                LOGE("Excepție JNI la callback-ul onToken");
                 env->ExceptionClear();
                 result = -1;
+                stop_reason = "callback_exception";
                 break;
             }
         }
@@ -424,6 +397,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
 
     flush_utf8(env, callback, on_token, pending, true);
+    LOGI("Generare încheiată: tokeni=%d motiv=%s rezultat=%d",
+         emitted_tokens, stop_reason, result);
+    if (result == 0 && emitted_tokens == 0) result = 2;  // 0 tokeni (EOG imediat)
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
     return result;
