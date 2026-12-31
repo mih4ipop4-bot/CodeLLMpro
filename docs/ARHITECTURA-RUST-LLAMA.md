@@ -1,10 +1,16 @@
 # Arhitectură Rust + llama.cpp — propunere de integrare (Etapa 2)
 
-> **Stare:** propunere documentată, de aprobat. Calea de execuție activă
-> rămâne Kotlin → JNI C++ (`app/src/main/cpp/llama_jni.cpp`) → llama.cpp,
-> verificată în CI pe branch-ul `codellmpro-muse`. Fundația Rust
-> (`native-core/`) e păstrată integral și **nu** e înlocuită de JNI direct
-> ca arhitectură finală. Inferența pe telefon nu a fost testată încă.
+> **Stare:** propunere documentată, de aprobat ca direcție — **nu**
+> implementare. Fundația Rust (`native-core/`) e păstrată integral și
+> **nu** e înlocuită de JNI direct ca arhitectură finală. Inferența pe
+> telefon nu a fost testată încă.
+>
+> **Calea activă de inferență (singura):** `LlamaEngine.kt` → biblioteca
+> `codellm` (JNI C++, `app/src/main/cpp/llama_jni.cpp`) → llama.cpp.
+> Contractul Rust `native-core/src/engine.rs` **NU este conectat la
+> execuție**; arhitectura Rust este o propunere aprobată ca direcție,
+> **NU este implementată**. Migrarea către Rust nu a început; întâi se
+> validează motorul actual pe telefon.
 
 ## Arhitectura aprobată
 
