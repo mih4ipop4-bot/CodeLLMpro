@@ -45,4 +45,20 @@ class ChatMlPromptTest {
         assertTrue(prompt.contains("întrebarea curentă"))
         assertTrue(prompt.length < long.length * 2)
     }
+
+    @Test
+    fun hugeCurrentQuestionIsTruncatedKeepingHeadAndTail() {
+        val huge = "START " + "x".repeat(20_000) + " FINAL"
+        val prompt = ChatMlPrompt.build(listOf(true to huge))
+        assertTrue(prompt.contains("START"))
+        assertTrue(prompt.contains("FINAL"))
+        assertTrue(prompt.contains(ChatMlPrompt.TRUNCATION_MARKER.trim()))
+        assertTrue(prompt.length < ChatMlPrompt.MAX_CURRENT_CHARS + 1_000)
+    }
+
+    @Test
+    fun romanianAndEmojiSurvivePromptBuilding() {
+        val prompt = ChatMlPrompt.build(listOf(true to "Explică șțâî 😀 codul"))
+        assertTrue(prompt.contains("Explică șțâî 😀 codul"))
+    }
 }
