@@ -1,6 +1,7 @@
 package ro.codellm.pro
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +61,17 @@ class ChatMlPromptTest {
     fun romanianAndEmojiSurvivePromptBuilding() {
         val prompt = ChatMlPrompt.build(listOf(true to "Explică șțâî 😀 codul"))
         assertTrue(prompt.contains("Explică șțâî 😀 codul"))
+    }
+
+    @Test
+    fun twentyMessageConversationKeepsCurrentQuestionBounded() {
+        // Audit stabilitate: conversație lungă (20+ mesaje alternate).
+        val history = (1..24).map { i -> (i % 2 == 1) to "mesajul $i " + "x".repeat(300) }
+        val prompt = ChatMlPrompt.build(history)
+        assertTrue(prompt.contains("mesajul 24"))
+        assertFalse(prompt.contains("mesajul 1 "))
+        val turns = prompt.split("<|im_start|>").size - 1
+        // system + cel mult MAX_HISTORY_MESSAGES + assistant deschis
+        assertTrue(turns <= ChatMlPrompt.MAX_HISTORY_MESSAGES + 2)
     }
 }
