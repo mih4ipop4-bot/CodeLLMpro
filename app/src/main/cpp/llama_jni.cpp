@@ -186,12 +186,16 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     if (batch == nullptr) return -1;
 
     auto decode_tokens = [&](const llama_token * tokens, int32_t count,
-                             bool last_logits) -> bool {
+                             llama_pos first_pos, bool last_logits) -> bool {
         llama_batch_ext_clear(batch);
         for (int32_t i = 0; i < count; ++i) {
             const int32_t idx =
                     llama_batch_ext_add_token(batch, /*seq_id=*/0, tokens[i]);
             if (idx < 0) return false;
+            // llama_batch_ext_add_token does not infer sequence positions.
+            // Set them explicitly, otherwise every batch may decode at position 0.
+            const llama_pos pos = first_pos + i;
+            if (!llama_batch_ext_set_pos(batch, idx, &pos)) return false;
             const bool want_logits = last_logits && i == count - 1;
             llama_batch_ext_set_output_logits(batch, idx, want_logits);
         }
@@ -206,7 +210,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
         const int32_t chunk = std::min(kBatchSize, n_prompt - offset);
         const bool is_last = offset + chunk == n_prompt;
-        if (!decode_tokens(prompt_tokens.data() + offset, chunk, is_last)) {
+        if (!decode_tokens(prompt_tokens.data() + offset, chunk, offset, is_last)) {
             LOGE("llama_process a eșuat la prompt (offset %d)", offset);
             llama_batch_ext_free(batch);
             return -1;
@@ -248,7 +252,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             }
         }
 
-        if (!decode_tokens(&token, 1, true)) {
+        if (!decode_tokens(&token, 1, n_prompt + generated, true)) {
             LOGE("llama_process a eșuat la generare (token %d)", generated);
             result = -1;
             break;
