@@ -178,3 +178,25 @@ de sistem. Auditul se închide doar după aceste rezultate.
   lung (mai multe rânduri) — câmpul, chips-urile și butonul de
   trimitere trebuie să fie vizibile deasupra tastaturii; închide
   tastatura — layoutul revine la forma inițială, fără spațiu gol jos.
+
+## Observații din capturi: repetiție și contaminare de context (31 decembrie 2026)
+
+- **Simptome confirmate pe telefon (capturi):** la întrebarea despre
+  redarea unui MP3, răspunsul a degenerat în buclă de repetiție
+  („ajutătătătăt..."); la întrebări ulterioare pe alte subiecte
+  (website mic, fișier Jetpack Compose), modelul a revenit la
+  subiectul MP3 și a refuzat/deraiat — contaminare de context din
+  istoricul conversației, tipică unui model mic (1.5B) cu istoric
+  lung, nu o eroare JNI: generarea a funcționat, calitatea a cedat.
+- **Remedieri:** sampler de penalizare a repetiției în lanț, primul
+  (`llama_sampler_init_penalties`, last_n 64, repeat_penalty 1.1,
+  frequency/presence 0), fără alte schimbări de parametri validați;
+  system prompt cu identitate explicită (CODE LLM PRO, Qwen2.5-Coder
+  1.5B prin llama.cpp, offline), răspuns în română, cod corect și
+  complet, fără biblioteci inventate.
+- **Criteriu de retest pe telefon:** aceleași întrebări (funcție MP3,
+  website mic, fișier Jetpack Compose) în conversație nouă și în
+  conversația existentă, plus „Ce model ești?" — așteptat: fără buclă
+  de repetiție, răspuns la subiectul curent, identitate corectă.
+  Contaminarea reziduală pe conversații lungi rămâne limită cunoscută
+  a modelului 1.5B; conversație nouă = context curat.
