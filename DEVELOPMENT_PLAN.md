@@ -26,6 +26,11 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       de pe Hugging Face, cu progres, reluare (HTTP Range) și verificare
       mărime + SHA-256
 - [x] Răspuns placeholder în chat (generarea reală e etapa 2)
+- [x] Temă Material 3 premium „dark titanium + accente turcoaz"
+      (`ui/theme/Theme.kt`): colorScheme dark complet, typography,
+      shapes rotunjite; header cu logo și subtitlu, card de stare model,
+      bule de chat turcoaz/surface, chips rapide, bară de introducere
+      rotunjită cu buton circular de trimitere
 - [x] CI GitHub Actions: `assembleDebug` + `testDebugUnitTest`,
       artifact `code-llm-pro-debug-apk`
 - [ ] CI verde pe GitHub
@@ -72,9 +77,16 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 - **Descărcare:** HttpURLConnection, fișier `.part` + reluare prin Range,
   redenumire în fișierul final doar după verificarea SHA-256.
 - **Stack:** Kotlin + Jetpack Compose + Material 3, ca la RUST CAMERA PRO.
+- **Design-țintă:** machetă premium „dark titanium + accente turcoaz"
+  aprobată de Mihai la 31 decembrie 2026 („E super! Vreau și o temă
+  material 3"). Tema Material 3 implementată în etapa 1; blocul de cod
+  cu evidențiere de sintaxă și buton Copiază din machetă vin în etapa 3.
 
 ## Jurnal
 
 - 2026-12-31: scheletul etapei 1 creat local (structură, chat, descărcare
   model, CI). Urmează: repo GitHub creat de Mihai, push, CI verde,
   test pe telefon.
+- 2026-12-31: Mihai a aprobat macheta premium dark titanium + turcoaz și
+  a cerut tema Material 3; tema implementată local în etapa 1
+  (implementat, necompilat încă — urmează push, CI verde, test pe telefon).
