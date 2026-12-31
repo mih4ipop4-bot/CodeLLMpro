@@ -35,6 +35,9 @@ struct Engine {
 Engine g_engine;
 std::mutex g_mutex;
 std::atomic<bool> g_stop{false};
+// Sesiune curentă: crește la fiecare încărcare/închidere reușită, ca o
+// închidere asincronă veche (dispose) să nu elibereze un motor nou.
+std::atomic<int64_t> g_session{0};
 bool g_backend_ready = false;
 
 constexpr int32_t kContextSize = 2048;
@@ -53,46 +56,75 @@ void free_engine_locked() {
     g_engine.vocab = nullptr;
 }
 
+// Construiește java.lang.String din octeți UTF-8 standard.
+// NewStringUTF NU e folosit: așteaptă UTF-8 modificat (CESU-8) și ar
+// corupe caracterele Unicode cu 4 octeți (emoji) și NUL.
+jstring string_from_utf8(JNIEnv * env, const std::string & bytes) {
+    jclass string_class = env->FindClass("java/lang/String");
+    jclass charset_class = env->FindClass("java/nio/charset/StandardCharsets");
+    if (string_class == nullptr || charset_class == nullptr) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (string_class) env->DeleteLocalRef(string_class);
+        if (charset_class) env->DeleteLocalRef(charset_class);
+        return nullptr;
+    }
+    jfieldID utf8_field = env->GetStaticFieldID(
+            charset_class, "UTF_8", "Ljava/nio/charset/Charset;");
+    jmethodID ctor = env->GetMethodID(
+            string_class, "<init>", "([BLjava/nio/charset/Charset;)V");
+    jobject charset = utf8_field
+            ? env->GetStaticObjectField(charset_class, utf8_field) : nullptr;
+    jbyteArray array = env->NewByteArray(static_cast<jsize>(bytes.size()));
+    jstring result = nullptr;
+    if (ctor != nullptr && charset != nullptr && array != nullptr) {
+        env->SetByteArrayRegion(
+                array, 0, static_cast<jsize>(bytes.size()),
+                reinterpret_cast<const jbyte *>(bytes.data()));
+        result = static_cast<jstring>(
+                env->NewObject(string_class, ctor, array, charset));
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (array) env->DeleteLocalRef(array);
+    if (charset) env->DeleteLocalRef(charset);
+    env->DeleteLocalRef(charset_class);
+    env->DeleteLocalRef(string_class);
+    return result;
+}
+
+// Citește un byte[] UTF-8 primit din Kotlin (nu GetStringUTFChars,
+// care ar livra UTF-8 modificat și ar corupe emoji/4-octeți).
+bool bytes_from_jbyte_array(JNIEnv * env, jbyteArray array, std::string & out) {
+    if (array == nullptr) return false;
+    const jsize len = env->GetArrayLength(array);
+    out.assign(static_cast<size_t>(len), '\0');
+    if (len > 0) {
+        env->GetByteArrayRegion(
+                array, 0, len, reinterpret_cast<jbyte *>(out.data()));
+    }
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+    return true;
+}
+
 // Trimite către Kotlin doar prefixul UTF-8 complet din buffer;
 // restul (secvență incompletă) rămâne pentru tokenul următor.
 void flush_utf8(JNIEnv * env, jobject callback, jmethodID on_token,
                 std::string & pending, bool flush_all) {
+    (void)flush_all;  // nici la flush final nu trimitem secvențe incomplete
     size_t cut = pending.size();
-    {
-        // Chiar și la flush final, o secvență UTF-8 incompletă nu se trimite:
-        // NewStringUTF ar primi octeți invalizi.
-        size_t i = pending.size();
-        while (i > 0 && (static_cast<unsigned char>(pending[i - 1]) & 0xC0) == 0x80) --i;
-        if (i > 0) {
-            const unsigned char lead = static_cast<unsigned char>(pending[i - 1]);
-            size_t need = 1;
-            if ((lead & 0xE0) == 0xC0) need = 2;
-            else if ((lead & 0xF0) == 0xE0) need = 3;
-            else if ((lead & 0xF8) == 0xF0) need = 4;
-            if (pending.size() - (i - 1) < need) cut = i - 1;
-        }
-    }
-    if (!flush_all) {
-        // Găsește începutul ultimei secvențe UTF-8 și verifică dacă e completă.
-        size_t i = pending.size();
-        while (i > 0 && (static_cast<unsigned char>(pending[i - 1]) & 0xC0) == 0x80) {
-            --i;
-        }
-        if (i > 0) {
-            const unsigned char lead = static_cast<unsigned char>(pending[i - 1]);
-            size_t need = 1;
-            if ((lead & 0xE0) == 0xC0) need = 2;
-            else if ((lead & 0xF0) == 0xE0) need = 3;
-            else if ((lead & 0xF8) == 0xF0) need = 4;
-            if (pending.size() - (i - 1) < need) {
-                cut = i - 1;
-            }
-        }
+    size_t i = pending.size();
+    while (i > 0 && (static_cast<unsigned char>(pending[i - 1]) & 0xC0) == 0x80) --i;
+    if (i > 0) {
+        const unsigned char lead = static_cast<unsigned char>(pending[i - 1]);
+        size_t need = 1;
+        if ((lead & 0xE0) == 0xC0) need = 2;
+        else if ((lead & 0xF0) == 0xE0) need = 3;
+        else if ((lead & 0xF8) == 0xF0) need = 4;
+        if (pending.size() - (i - 1) < need) cut = i - 1;
     }
     if (cut == 0) return;
     const std::string chunk = pending.substr(0, cut);
     pending.erase(0, cut);
-    jstring text = env->NewStringUTF(chunk.c_str());
+    jstring text = string_from_utf8(env, chunk);
     if (text != nullptr) {
         env->CallVoidMethod(callback, on_token, text);
         env->DeleteLocalRef(text);
@@ -103,9 +135,10 @@ void flush_utf8(JNIEnv * env, jobject callback, jmethodID on_token,
 
 extern "C" {
 
-JNIEXPORT jboolean JNICALL
+// Returnează id-ul sesiunii (>0) sau -1 la eșec.
+JNIEXPORT jlong JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeLoad(
-        JNIEnv * env, jobject /*thiz*/, jstring model_path, jint n_threads) {
+        JNIEnv * env, jobject /*thiz*/, jbyteArray model_path, jint n_threads) {
     g_stop.store(true);  // întrerupe o eventuală generare înainte de lock
     std::lock_guard<std::mutex> lock(g_mutex);
     n_threads = std::max(1, std::min(n_threads, 8));
@@ -116,10 +149,10 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
         g_backend_ready = true;
     }
 
-    const char * path = env->GetStringUTFChars(model_path, nullptr);
-    if (path == nullptr) return JNI_FALSE;
-    const std::string path_str(path);
-    env->ReleaseStringUTFChars(model_path, path);
+    std::string path_str;
+    if (!bytes_from_jbyte_array(env, model_path, path_str) || path_str.empty()) {
+        return -1;
+    }
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;  // CPU only, sigur pe orice telefon
@@ -130,13 +163,13 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
     g_engine.model = llama_model_load_from_file(path_str.c_str(), model_params);
     if (g_engine.model == nullptr) {
         LOGE("Nu am putut încărca modelul din %s", path_str.c_str());
-        return JNI_FALSE;
+        return -1;
     }
     g_engine.vocab = llama_model_get_vocab(g_engine.model);
     if (g_engine.vocab == nullptr) {
         LOGE("Modelul nu are vocabular");
         free_engine_locked();
-        return JNI_FALSE;
+        return -1;
     }
 
     llama_context_params ctx_params = llama_context_default_params();
@@ -150,19 +183,21 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
     if (g_engine.ctx == nullptr) {
         LOGE("Nu am putut crea contextul llama");
         free_engine_locked();
-        return JNI_FALSE;
+        return -1;
     }
 
-    LOGI("Model încărcat: %s (fire=%d, context=%d)",
-         path_str.c_str(), n_threads, kContextSize);
-    return JNI_TRUE;
+    const int64_t session = g_session.fetch_add(1) + 1;
+    LOGI("Model încărcat: %s (fire=%d, context=%d, sesiune=%lld)",
+         path_str.c_str(), n_threads, kContextSize,
+         static_cast<long long>(session));
+    return static_cast<jlong>(session);
 }
 
 // Returnează: 0 = generare încheiată normal (EOS sau limită),
 // 1 = oprită de utilizator, -1 = eroare.
 JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject /*thiz*/, jstring prompt, jobject callback) {
+        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jobject callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
         LOGE("Generare fără model încărcat");
@@ -181,10 +216,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
     env->DeleteLocalRef(callback_class);
 
-    const char * prompt_chars = env->GetStringUTFChars(prompt, nullptr);
-    if (prompt_chars == nullptr) return -1;
-    const std::string prompt_str(prompt_chars);
-    env->ReleaseStringUTFChars(prompt, prompt_chars);
+    std::string prompt_str;
+    if (!bytes_from_jbyte_array(env, prompt, prompt_str)) return -1;
 
     // Tokenizare (parse_special=true pentru tokenii ChatML <|im_start|> etc.)
     const int32_t n_prompt_max =
@@ -342,11 +375,17 @@ Java_ro_codellm_pro_LlamaEngine_nativeStop(JNIEnv * /*env*/, jobject /*thiz*/) {
     g_stop.store(true);
 }
 
+// session <= 0: închidere forțată. Altfel închide doar dacă sesiunea e
+// încă cea curentă (dispose vechi nu eliberează un motor nou-încărcat).
 JNIEXPORT void JNICALL
-Java_ro_codellm_pro_LlamaEngine_nativeClose(JNIEnv * /*env*/, jobject /*thiz*/) {
+Java_ro_codellm_pro_LlamaEngine_nativeClose(
+        JNIEnv * /*env*/, jobject /*thiz*/, jlong session) {
+    if (session > 0 && session != g_session.load()) return;
     g_stop.store(true);  // înainte de lock, ca să întrerupă generarea în curs
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (session > 0 && session != g_session.load()) return;
     free_engine_locked();
+    g_session.fetch_add(1);
 }
 
 }  // extern "C"
