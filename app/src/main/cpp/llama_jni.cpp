@@ -202,13 +202,8 @@ JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         JNIEnv * env, jobject /*thiz*/, jbyteArray prompt,
         jobject callback, jobject status_callback) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
-        LOGE("Generare fără model încărcat");
-        return -1;
-    }
-    g_stop.store(false);
-
+    // Inițializăm callback-urile ÎNAINTE de mutex: dacă o altă operație
+    // ține lock-ul, UI-ul poate distinge așteptarea de un JNI blocat.
     jclass callback_class = env->GetObjectClass(callback);
     jmethodID on_token = env->GetMethodID(
             callback_class, "onToken", "(Ljava/lang/String;)V");
@@ -238,7 +233,14 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
         if (env->ExceptionCheck()) env->ExceptionClear();
     };
-    report_status("Pregătesc promptul…");
+    report_status("JNI apelat; aștept accesul la motor…");
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
+        LOGE("Generare fără model încărcat");
+        return -1;
+    }
+    g_stop.store(false);
+    report_status("Motor disponibil. Pregătesc promptul…");
 
     std::string prompt_str;
     if (!bytes_from_jbyte_array(env, prompt, prompt_str)) return -1;
