@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
@@ -102,6 +103,9 @@ fun CodeLlmProApp() {
             if (downloader.isModelReady()) DownloadState.Done else DownloadState.NotStarted
         )
     }
+    // Blocare imediată la primul tap; starea UI singură poate fi actualizată
+    // abia la următorul frame și ar permite două lansări rapide.
+    var downloadInProgress by remember { mutableStateOf(false) }
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -218,7 +222,18 @@ fun CodeLlmProApp() {
             ModelDownloadSection(
                 state = downloadState,
                 onDownloadClick = {
-                    scope.launch { downloader.download { downloadState = it } }
+                    if (!downloadInProgress) {
+                        downloadInProgress = true
+                        downloadState = DownloadState.Downloading(0L, ModelConfig.MODEL_SIZE_BYTES)
+                        scope.launch {
+                            downloader.download {
+                                downloadState = it
+                                if (it is DownloadState.Done || it is DownloadState.Failed) {
+                                    downloadInProgress = false
+                                }
+                            }
+                        }
+                    }
                 }
             )
 
@@ -547,12 +562,14 @@ fun MessageBubble(message: ChatMessage) {
                 ),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Text(
-                    text = message.text,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                SelectionContainer {
+                    Text(
+                        text = message.text,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         }
     }
