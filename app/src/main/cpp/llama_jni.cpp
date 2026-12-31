@@ -194,7 +194,10 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
 }
 
 // Returnează: 0 = generare încheiată normal (EOS sau limită),
-// 1 = oprită de utilizator, -1 = eroare.
+// 1 = oprită de utilizator, -1 = eroare,
+// -2 = promptul depășește bugetul de tokeni al contextului (2048 minus
+// rezerva minimă de generare) — verificat după tokenizare, pe tokeni
+// reali, nu pe caractere; nu se decodează nimic în acest caz.
 JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jobject callback) {
@@ -245,9 +248,15 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     prompt_tokens.resize(n_prompt_tokens);
     const int32_t n_prompt_final = n_prompt_tokens;
 
-    if (n_prompt_final >= kContextSize - 64) {
-        LOGE("Prompt prea lung: %d tokeni (context %d)", n_prompt_final, kContextSize);
-        return -1;
+    // Buget de tokeni reali (nu caractere): promptul trebuie să lase
+    // rezerva minimă de generare în contextul de 2048. Peste buget:
+    // eroare distinctă (-2), fără decode și fără crash; UI-ul afișează
+    // mesaj clar și conversația rămâne intactă.
+    constexpr int32_t kMinGenerationReserve = 64;
+    if (n_prompt_final > kContextSize - kMinGenerationReserve) {
+        LOGE("Prompt peste bugetul de tokeni: %d (context %d, rezervă %d)",
+             n_prompt_final, kContextSize, kMinGenerationReserve);
+        return -2;
     }
 
     // Conversație nouă la fiecare generare: promptul conține tot istoricul.
@@ -318,7 +327,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     if (max_new <= 0) {
         llama_sampler_free(sampler);
         llama_batch_ext_free(batch);
-        return -1;
+        return -2;  // promptul a consumat tot contextul
     }
 
     std::string pending;
