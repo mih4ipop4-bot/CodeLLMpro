@@ -1,4 +1,4 @@
-use jni::objects::JClass;
+use jni::objects::JObject;
 use jni::sys::jstring;
 use jni::JNIEnv;
 
@@ -7,7 +7,7 @@ use jni::JNIEnv;
 #[no_mangle]
 pub extern "system" fn Java_ro_codellm_pro_NativeInference_nativeCoreStatus(
     mut env: JNIEnv,
-    _class: JClass,
+    _instance: JObject,
 ) -> jstring {
     let status = "Rust core connected; llama.cpp backend pending";
     match env.new_string(status) {
