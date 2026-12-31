@@ -49,9 +49,8 @@ class LlamaEngine {
             isLoaded = false
             return@withContext false
         }
-        if (modelFile.name == ModelConfig.MODEL_FILE_NAME &&
-            modelFile.length() != ModelConfig.MODEL_SIZE_BYTES
-        ) {
+        val known = ModelCatalog.models.firstOrNull { it.fileName == modelFile.name }
+        if (known != null && modelFile.length() != known.sizeBytes) {
             isLoaded = false
             return@withContext false
         }
@@ -167,7 +166,9 @@ class LlamaEngine {
         }
 
         /** Vezi [ChatMlPrompt.build]. */
-        fun buildChatMlPrompt(history: List<Pair<Boolean, String>>): String =
-            ChatMlPrompt.build(history)
+        fun buildChatMlPrompt(
+            history: List<Pair<Boolean, String>>,
+            modelName: String = ModelCatalog.defaultModel.shortName
+        ): String = ChatMlPrompt.build(history, modelName)
     }
 }
