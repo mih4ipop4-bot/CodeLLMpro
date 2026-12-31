@@ -29,13 +29,13 @@ rula local, offline, pe un telefon Android — prin motorul
 
 | Model | Parametri | Cuantizare | Fișier aprox. | RAM minim / recomandat | Punct forte | Licență | Sursă oficială (Hugging Face) | Stare în aplicație |
 |---|---|---|---|---|---|---|---|---|
-| Qwen2.5-Coder 0.5B Instruct | 0,5B | Q4_K_M | ~0,4 GB | 2 GB / 3 GB | Coding, foarte rapid, telefoane slabe | Apache-2.0 | [Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF) | Candidat |
-| **Qwen2.5-Coder 1.5B Instruct** | 1,5B | Q4_K_M | ~1,12 GB | 3 GB / 4 GB | Coding (Kotlin/Rust), echilibru bun | Apache-2.0 | [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF) | ✅ **Activ** (modelul curent) |
-| Qwen2.5-Coder 3B Instruct | 3B | Q4_K_M | ~1,9 GB | 4 GB / 6 GB | Coding vizibil mai bun | Apache-2.0 | [Qwen/Qwen2.5-Coder-3B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF) | Planificat — selector, etapa 5 (primul adăugat) |
+| Qwen2.5-Coder 0.5B Instruct | 0,5B | Q4_K_M | 0,49 GB | 2 GB / 3 GB | Coding, foarte rapid, telefoane slabe | Apache-2.0 | [Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF) | ✅ În selector (descărcabil) |
+| **Qwen2.5-Coder 1.5B Instruct** | 1,5B | Q4_K_M | 1,12 GB | 3 GB / 4 GB | Coding (Kotlin/Rust), echilibru bun | Apache-2.0 | [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF) | ✅ **Activ implicit** în selector |
+| Qwen2.5-Coder 3B Instruct | 3B | Q4_K_M | 2,10 GB | 4 GB / 6 GB | Coding vizibil mai bun | Apache-2.0 | [Qwen/Qwen2.5-Coder-3B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF) | ✅ În selector (descărcabil) |
 | Qwen2.5-Coder 7B Instruct | 7B | Q4_K_M | ~4,7 GB | 8 GB / 12 GB | Coding serios, doar flagship | Apache-2.0 | [Qwen/Qwen2.5-Coder-7B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) | Candidat |
 | Qwen3 4B | 4B | Q4_K_M | ~2,5 GB | 6 GB / 8 GB | General + coding, generația nouă Qwen | Apache-2.0 | [Qwen/Qwen3-4B-GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | Candidat |
 | Gemma 3 1B IT | 1B | Q4_K_M | ~0,8 GB | 2 GB / 3 GB | General, multilingv, ușor | Gemma (Google) | [google/gemma-3-1b-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-3-1b-it-qat-q4_0-gguf) | Candidat |
-| Gemma 3 4B IT | 4B | Q4_K_M | ~2,5 GB | 6 GB / 8 GB | General + **română bună** | Gemma (Google) | [google/gemma-3-4b-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-3-4b-it-qat-q4_0-gguf) | Planificat — selector, etapa 5 (al doilea adăugat) |
+| Gemma 3 4B IT | 4B | Q4_K_M | ~2,5 GB | 6 GB / 8 GB | General + **română bună** | Gemma (Google) | [google/gemma-3-4b-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-3-4b-it-qat-q4_0-gguf) | Candidat — repo oficial gated (401 fără licență/token), exclus din catalogul descărcabil |
 | Llama 3.2 1B Instruct | 1B | Q4_K_M | ~0,8 GB | 2 GB / 3 GB | General, conversație, ușor | Llama Community | [meta-llama/Llama-3.2-1B-Instruct](https://huggingface.co/meta-llama/Llama-3.2-1B-Instruct) | Candidat |
 | Llama 3.2 3B Instruct | 3B | Q4_K_M | ~2,0 GB | 4 GB / 6 GB | General, română decentă | Llama Community | [meta-llama/Llama-3.2-3B-Instruct](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct) | Candidat |
 | Phi-4 Mini Instruct | 3,8B | Q4_K_M | ~2,5 GB | 6 GB / 8 GB | Raționament puternic pentru mărime | MIT | [microsoft/Phi-4-mini-instruct](https://huggingface.co/microsoft/Phi-4-mini-instruct) | Candidat |
@@ -49,8 +49,14 @@ Note:
   StarCoder2, SmolLM2), sursa de mai sus e repo-ul oficial al modelului;
   fișierul GGUF folosit în aplicație va fi ales/verificat (mărime +
   SHA-256) la adăugarea în selector, etapa 5.
-- Gemma 3 are repo-uri GGUF oficiale Google în variante QAT q4_0;
-  mărimea rămâne apropiată de estimarea Q4_K_M.
+- Gemma 3 are repo-uri GGUF oficiale Google în variante QAT q4_0, dar
+  sunt **gated**: verificat la 31 decembrie 2026, descărcarea
+  `gemma-3-4b-it-q4_0.gguf` (3.155.051.328 bytes) răspunde 401 fără
+  acceptarea licenței și token Hugging Face. De aceea Gemma 3 4B NU e
+  în catalogul descărcabil din aplicație; la fel Llama 3.2 3B (repo
+  oficial gated, fără GGUF oficial; variantele publice sunt neoficiale).
+  Mărimile/hash-urile Qwen din selector sunt verificate prin API-ul
+  Hugging Face (blobs) și cereri HEAD la aceeași dată.
 - „Candidat" înseamnă model luat în calcul pentru selectorul din
   etapa 5, fără angajament de adăugare; ordinea planificată începe cu
   Qwen2.5-Coder 3B, apoi Gemma 3 4B.
@@ -82,10 +88,10 @@ bate un model mare care se închide din lipsă de memorie.
 
 ## Starea în aplicație
 
-Azi, în CODE LLM PRO, este activ **un singur model**:
-Qwen2.5-Coder 1.5B Instruct Q4_K_M, descărcat la prima pornire și
-verificat SHA-256. Selectorului de modele din **etapa 5** (aprobat)
-îi revine adăugarea celorlalte, începând cu Qwen2.5-Coder 3B și
-Gemma 3 4B, cu descărcare, mărime, RAM recomandat și avertizare când
-modelul ales depășește memoria telefonului. Până atunci, lista de mai
-sus este documentație de planificare, nu funcționalitate livrată.
+Selectorul de modele din **etapa 5** este implementat (în curs de
+validare pe telefon): catalog descărcabil cu Qwen2.5-Coder 0.5B,
+1.5B (activ implicit, același fișier ca înainte — fără redesărcare)
+și 3B, fiecare cu descărcare reluabilă, verificare mărime + SHA-256,
+ștergere, RAM recomandat și avertizare când modelul depășește memoria
+telefonului. Alegerea modelului activ persistă și reîncarcă motorul.
+Celelalte modele din tabel rămân candidați de planificare.
