@@ -21,13 +21,26 @@ object ChatMlPrompt {
     const val MAX_HISTORY_CHARS = 6_000
 
     /**
+     * Plafon pentru întrebarea curentă: peste el, mijlocul se trunchiază
+     * controlat (cap + coadă păstrate), ca promptul să încapă în contextul
+     * nativ de 2048 de tokeni fără crash și fără eroare de „prea lung”.
+     */
+    const val MAX_CURRENT_CHARS = 4_000
+    const val TRUNCATION_MARKER = "\n…[trunchiat: fragment prea lung]…\n"
+
+    /**
      * [history] conține perechi (esteUtilizator, text), ultima fiind
      * întrebarea curentă. Se păstrează ultimele mesaje, iar dacă istoricul
-     * e prea lung în caractere, mesajele vechi se taie întâi — întrebarea
-     * curentă nu se taie niciodată.
+     * e prea lung în caractere, mesajele vechi se taie întâi. Întrebarea
+     * curentă se păstrează; doar dacă singură depășește [MAX_CURRENT_CHARS]
+     * i se trunchiază mijlocul, cu marcaj explicit.
      */
     fun build(history: List<Pair<Boolean, String>>): String {
-        var recent = history.takeLast(MAX_HISTORY_MESSAGES)
+        val bounded = history.mapIndexed { index, (fromUser, text) ->
+            if (index == history.lastIndex) fromUser to truncateCurrent(text)
+            else fromUser to text
+        }
+        var recent = bounded.takeLast(MAX_HISTORY_MESSAGES)
         while (recent.size > 1 &&
             recent.sumOf { it.second.length } > MAX_HISTORY_CHARS
         ) {
@@ -44,5 +57,15 @@ object ChatMlPrompt {
             }
             append("<|im_start|>assistant\n")
         }
+    }
+
+    /** Cap + coadă păstrate, mijloc înlocuit cu [TRUNCATION_MARKER]. */
+    fun truncateCurrent(text: String): String {
+        val trimmed = text.trim()
+        if (trimmed.length <= MAX_CURRENT_CHARS) return trimmed
+        val keep = MAX_CURRENT_CHARS - TRUNCATION_MARKER.length
+        val head = keep * 2 / 3
+        val tail = keep - head
+        return trimmed.take(head) + TRUNCATION_MARKER + trimmed.takeLast(tail)
     }
 }
