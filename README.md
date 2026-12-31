@@ -53,7 +53,8 @@ doar după build verde și confirmare pe telefon.
 | Strat | Tehnologie |
 |---|---|
 | UI | Kotlin + Jetpack Compose + Material 3 |
-| Motor de inferență | llama.cpp prin JNI (C++17, NDK, CMake), arm64-v8a |
+| Motor de inferență (calea activă, singura) | `LlamaEngine.kt` → biblioteca `codellm` (JNI C++17, NDK, CMake) → llama.cpp, arm64-v8a |
+| Nucleu Rust (`native-core`) | Contract pregătit (`engine.rs`), **neconectat la execuție**; arhitectura Rust e propunere aprobată ca direcție, nu implementare — vezi `docs/ARHITECTURA-RUST-LLAMA.md` |
 | Model | GGUF cuantizat, încărcat din stocarea locală |
 | Descărcare | HttpURLConnection, fișier `.part` + reluare, SHA-256 |
 | CI | GitHub Actions: build debug + teste unitare, APK ca artifact |
