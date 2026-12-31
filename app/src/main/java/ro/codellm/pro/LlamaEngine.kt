@@ -31,6 +31,10 @@ class LlamaEngine {
     var isLoaded: Boolean = false
         private set
 
+    /** Id-ul sesiunii native curente; închiderea veche nu atinge una nouă. */
+    @Volatile
+    private var session: Long = -1L
+
     /**
      * Încarcă modelul din [modelFile]. Returnează true la succes.
      * Fire de calcul: min(4, nuclee - 1), cel puțin 1.
@@ -50,9 +54,13 @@ class LlamaEngine {
         }
         val cores = Runtime.getRuntime().availableProcessors()
         val threads = minOf(4, cores - 1).coerceAtLeast(1)
-        val ok = nativeLoad(modelFile.absolutePath, threads)
-        isLoaded = ok
-        ok
+        // Calea pleacă ca octeți UTF-8 standard, nu UTF-8 modificat JNI.
+        val loadedSession = nativeLoad(
+            modelFile.absolutePath.toByteArray(Charsets.UTF_8), threads
+        )
+        session = loadedSession
+        isLoaded = loadedSession > 0
+        isLoaded
     }
 
     /**
@@ -65,7 +73,7 @@ class LlamaEngine {
         check(isLoaded) { "Modelul nu este încărcat." }
         require(prompt.isNotBlank()) { "Promptul este gol." }
         val job = launch(Dispatchers.Default) {
-            val result = nativeGenerate(prompt) { text -> trySend(text) }
+            val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8)) { text -> trySend(text) }
             close(
                 if (result < 0) {
                     IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
@@ -88,7 +96,8 @@ class LlamaEngine {
     /** Eliberează modelul și contextul nativ. Idempotent. */
     suspend fun close() = withContext(Dispatchers.Default) {
         isLoaded = false
-        nativeClose()
+        nativeClose(session)
+        session = -1L
     }
 
     /**
@@ -99,13 +108,16 @@ class LlamaEngine {
     fun dispose() {
         isLoaded = false
         nativeStop()
-        Thread { nativeClose() }.apply { isDaemon = true }.start()
+        val closingSession = session
+        session = -1L
+        Thread { nativeClose(closingSession) }.apply { isDaemon = true }.start()
     }
 
-    private external fun nativeLoad(modelPath: String, nThreads: Int): Boolean
-    private external fun nativeGenerate(prompt: String, callback: TokenCallback): Int
+    // Octeți UTF-8 standard peste JNI (diacritice + emoji 4-octeți intacți).
+    private external fun nativeLoad(modelPath: ByteArray, nThreads: Int): Long
+    private external fun nativeGenerate(prompt: ByteArray, callback: TokenCallback): Int
     private external fun nativeStop()
-    private external fun nativeClose()
+    private external fun nativeClose(session: Long)
 
     companion object {
         init {
