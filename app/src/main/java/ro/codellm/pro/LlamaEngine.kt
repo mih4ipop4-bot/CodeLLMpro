@@ -36,7 +36,18 @@ class LlamaEngine {
      * Fire de calcul: min(4, nuclee - 1), cel puțin 1.
      */
     suspend fun load(modelFile: File): Boolean = withContext(Dispatchers.Default) {
-        if (!modelFile.exists()) return@withContext false
+        // Verificări înainte de codul nativ: fișier existent, citibil și,
+        // pentru modelul cunoscut, mărimea exactă (descărcare completă).
+        if (!modelFile.isFile || !modelFile.canRead() || modelFile.length() == 0L) {
+            isLoaded = false
+            return@withContext false
+        }
+        if (modelFile.name == ModelConfig.MODEL_FILE_NAME &&
+            modelFile.length() != ModelConfig.MODEL_SIZE_BYTES
+        ) {
+            isLoaded = false
+            return@withContext false
+        }
         val cores = Runtime.getRuntime().availableProcessors()
         val threads = minOf(4, cores - 1).coerceAtLeast(1)
         val ok = nativeLoad(modelFile.absolutePath, threads)
@@ -52,6 +63,7 @@ class LlamaEngine {
      */
     fun generate(prompt: String): Flow<String> = callbackFlow {
         check(isLoaded) { "Modelul nu este încărcat." }
+        require(prompt.isNotBlank()) { "Promptul este gol." }
         val job = launch(Dispatchers.Default) {
             val result = nativeGenerate(prompt) { text -> trySend(text) }
             close(
@@ -73,10 +85,21 @@ class LlamaEngine {
         nativeStop()
     }
 
-    /** Eliberează modelul și contextul nativ. */
+    /** Eliberează modelul și contextul nativ. Idempotent. */
     suspend fun close() = withContext(Dispatchers.Default) {
-        nativeClose()
         isLoaded = false
+        nativeClose()
+    }
+
+    /**
+     * Închidere din afara unui scope de corutine (ex. onDispose, unde
+     * scope-ul compoziției poate fi deja anulat). Oprește întâi generarea,
+     * apoi eliberează nativ pe un fir separat.
+     */
+    fun dispose() {
+        isLoaded = false
+        nativeStop()
+        Thread { nativeClose() }.apply { isDaemon = true }.start()
     }
 
     private external fun nativeLoad(modelPath: String, nThreads: Int): Boolean
@@ -89,32 +112,8 @@ class LlamaEngine {
             System.loadLibrary("codellm")
         }
 
-        private const val SYSTEM_PROMPT =
-            "Ești CODE LLM PRO, un asistent de programare care rulează offline " +
-                "pe telefon. Răspunde în limba română, clar și concis. " +
-                "Ești specializat în Kotlin, Jetpack Compose, Android și Rust. " +
-                "Dă exemple de cod corecte, în blocuri de cod, și explică pe scurt " +
-                "de ce funcționează. Dacă nu ești sigur, spune-o cinstit."
-
-        /**
-         * Construiește promptul ChatML (formatul Qwen2.5-Coder) din istoricul
-         * conversației. [history] conține perechi (esteUtilizator, text),
-         * ultima fiind întrebarea curentă. Se păstrează ultimele mesaje,
-         * ca promptul să încapă în contextul de 2048 de tokeni.
-         */
-        fun buildChatMlPrompt(history: List<Pair<Boolean, String>>): String {
-            val recent = history.takeLast(8)
-            return buildString {
-                append("<|im_start|>system\n")
-                append(SYSTEM_PROMPT)
-                append("<|im_end|>\n")
-                for ((fromUser, text) in recent) {
-                    append(if (fromUser) "<|im_start|>user\n" else "<|im_start|>assistant\n")
-                    append(text.trim())
-                    append("<|im_end|>\n")
-                }
-                append("<|im_start|>assistant\n")
-            }
-        }
+        /** Vezi [ChatMlPrompt.build]. */
+        fun buildChatMlPrompt(history: List<Pair<Boolean, String>>): String =
+            ChatMlPrompt.build(history)
     }
 }
