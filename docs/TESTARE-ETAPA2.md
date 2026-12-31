@@ -141,3 +141,20 @@ livrează fragmente, sau logits lipsă. Întăriri adăugate:
 
 De raportat de pe telefon: mesajul exact din bulă după noul build și,
 dacă e posibil, `adb logcat | grep CodeLlmPro` pentru o generare.
+
+## Simptom confirmat: blocaj 10 minute, bulă goală (31 decembrie 2026, 17:24)
+
+Pe telefon: „Încep procesarea llama.cpp la poziția 0 (32 tokeni)…", bula
+asistentului goală, butonul X activ, după **10 minute** niciun text.
+Generarea nu era oprită imediat (EOG), ci blocată/extrem de lentă în decode.
+
+Cauza cea mai probabilă găsită la comparația cu simple-chat b13806:
+varianta **debug** a APK-ului compilează codul nativ cu
+`-DCMAKE_BUILD_TYPE=Debug` (-O0), iar `GGML_NATIVE=OFF` fără
+`GGML_CPU_ARM_ARCH` lasă ggml pe baseline armv8.0 fără dotprod.
+Împreună, inferența Q4 pe arm64 devine de zeci de ori mai lentă.
+
+Remedieri: nativul se compilează întotdeauna Release/-O3, țintă
+`armv8.2-a+dotprod`, ubatch 256, logcat cu timpi (prompt decode ms,
+primul token ms, tok/s) și timeout de diagnostic 60 s în UI.
+De confirmat pe telefon: primul token în câteva secunde, tok/s în logcat.
