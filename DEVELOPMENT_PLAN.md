@@ -59,9 +59,20 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 - Ajustare cuantizare/context/fire după rezultatele de pe telefonul lui Mihai.
 - Gestionare erori: spațiu insuficient, model corupt, memorie insuficientă.
 
-### Etapa 5 — Extensii opționale (PENDING, doar la cererea lui Mihai)
+### Etapa 5 — Selector de modele (APROBAT de Mihai la 31 decembrie 2026)
 
-- Model mai mare (3B) pentru telefoane puternice, la alegere în setări.
+- Catalog de modele GGUF în aplicație: descărcare, mărime, RAM recomandat,
+  ștergere, alegerea modelului activ; descărcarea existentă (reluare +
+  SHA-256) se generalizează pentru orice model din catalog.
+- Modele planificate, în ordinea adăugării:
+  1. Qwen2.5-Coder 3B (~1,9 GB) — coding mai bun, telefoane puternice.
+  2. Gemma 3 4B (~2,5 GB) — general, română bună.
+  3. Opțional ulterior: Qwen3 4B, Llama 3.2 3B, Phi-4 Mini 3.8B,
+     DeepSeek-Coder 6.7B, SmolLM2 1.7B / Qwen2.5-Coder 0.5B (telefoane slabe).
+- Avertizare în UI când modelul ales depășește memoria telefonului.
+
+### Etapa 6 — Extensii opționale (PENDING, doar la cererea lui Mihai)
+
 - Fine-tuning LoRA pe codul lui Mihai.
 - RAG pe proiectele lui (ex. RUST CAMERA PRO, site-ul de energie).
 
