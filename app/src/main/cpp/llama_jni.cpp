@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -42,6 +43,7 @@ bool g_backend_ready = false;
 
 constexpr int32_t kContextSize = 2048;
 constexpr int32_t kBatchSize = 512;
+constexpr int32_t kMicroBatchSize = 256;  // ubatch mai mic: vârf de memorie mai mic pe telefon
 constexpr int32_t kMaxNewTokens = 512;
 
 void free_engine_locked() {
@@ -175,7 +177,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx = kContextSize;
     ctx_params.n_batch = kBatchSize;
-    ctx_params.n_ubatch = kBatchSize;
+    ctx_params.n_ubatch = kMicroBatchSize;
     ctx_params.n_threads = n_threads;
     ctx_params.n_threads_batch = n_threads;
 
@@ -280,12 +282,19 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             // Set them explicitly, otherwise every batch may decode at position 0.
             const llama_pos pos = first_pos + i;
             if (!llama_batch_ext_set_pos(batch, idx, &pos)) return false;
-            const bool want_logits = last_logits && i == count - 1;
-            if (!llama_batch_ext_set_output_logits(batch, idx, want_logits)) return false;
+            // Ca în simple-chat: logits doar pe ultimul token, restul
+            // rămân impliciți (nu setăm explicit false).
+            if (last_logits && i == count - 1 &&
+                !llama_batch_ext_set_output_logits(batch, idx, true)) return false;
         }
         return llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
     };
 
+    const auto t_start = std::chrono::steady_clock::now();
+    auto elapsed_ms = [&]() -> long long {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t_start).count();
+    };
     // Promptul, în bucăți de kBatchSize; logits doar la ultimul token.
     for (int32_t offset = 0; offset < n_prompt_final; offset += kBatchSize) {
         if (g_stop.load()) {
@@ -302,7 +311,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
 
     // Sampler: top-k 40, top-p 0.9, temperatură 0.7.
-    LOGI("Începe generarea; prompt=%d tokeni", n_prompt_final);
+    LOGI("Prompt decodat în %lld ms; începe generarea (prompt=%d tokeni)", elapsed_ms(), n_prompt_final);
     llama_sampler * sampler = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
     if (sampler == nullptr) {
@@ -351,6 +360,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
         const llama_token token =
                 llama_sampler_sample(sampler, g_engine.ctx, -1);
+        if (generated == 0) {
+            LOGI("Primul token la %lld ms de la start", elapsed_ms());
+        }
         if (generated < 8) {
             LOGI("Token generat #%d: id=%d eog=%d", generated, token,
                  llama_vocab_is_eog(g_engine.vocab, token) ? 1 : 0);
@@ -397,8 +409,9 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
 
     flush_utf8(env, callback, on_token, pending, true);
-    LOGI("Generare încheiată: tokeni=%d motiv=%s rezultat=%d",
-         emitted_tokens, stop_reason, result);
+    LOGI("Generare încheiată: tokeni=%d motiv=%s rezultat=%d total=%lld ms (%.2f tok/s)",
+         emitted_tokens, stop_reason, result, elapsed_ms(),
+         elapsed_ms() > 0 ? emitted_tokens * 1000.0 / elapsed_ms() : 0.0);
     if (result == 0 && emitted_tokens == 0) result = 2;  // 0 tokeni (EOG imediat)
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
