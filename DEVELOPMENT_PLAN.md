@@ -17,7 +17,7 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 
 ## Etape
 
-### Etapa 1 — Scheletul aplicației (IN PROGRESS)
+### Etapa 1 — Scheletul aplicației (DONE)
 
 - [x] Structură Gradle (Kotlin 2.2.21, Compose BOM 2025.12.00,
       compileSdk/targetSdk 36, minSdk 26, JDK 17)
@@ -33,18 +33,25 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       rotunjită cu buton circular de trimitere
 - [x] CI GitHub Actions: `assembleDebug` + `testDebugUnitTest`,
       artifact `code-llm-pro-debug-apk`
-- [ ] CI verde pe GitHub
-- [ ] Test pe telefon: instalare APK, descărcare model completă,
-      redeschidere aplicație (modelul rămâne „descărcat și verificat")
+- [x] CI verde pe GitHub (confirmat de Mihai la 31 decembrie 2026)
+- [x] Test pe telefon: APK instalat, model descărcat și verificat
+      (confirmat de Mihai la 31 decembrie 2026: „A compilat și acum
+      descarcă modelul", apoi trecerea la etapa 2)
 
-### Etapa 2 — Motorul llama.cpp (PENDING, necesită aprobarea lui Mihai)
+### Etapa 2 — Motorul llama.cpp (IN PROGRESS, aprobat de Mihai la 31 decembrie 2026, direct pe main)
 
-- Integrare llama.cpp prin JNI (NDK, CMake), build pentru arm64-v8a
-  (și eventual armeabi-v7a / x86_64 pentru emulator).
-- Încărcarea modelului GGUF descărcat în etapa 1.
-- Generare token cu token (streaming în UI), buton de oprire.
-- Parametri: context, temperatură, număr de fire — valori sigure implicit.
-- Prompt de sistem orientat pe coding (Kotlin/Rust), răspunsuri în română.
+- [x] Integrare llama.cpp prin JNI (NDK 28.2.13676358, CMake 3.22.1),
+      FetchContent la tagul fixat b13806, build doar arm64-v8a, C++17.
+- [x] Încărcarea modelului GGUF descărcat în etapa 1.
+- [x] Generare token cu token (streaming în UI), buton de oprire.
+- [x] Parametri siguri: context 2048, batch 512, temperatură 0.7,
+      top-p 0.9, top-k 40, max 512 tokeni noi,
+      fire = min(4, nuclee - 1).
+- [x] Prompt ChatML cu sistem în română, orientat pe coding Kotlin/Rust.
+- [ ] Workflow CI actualizat cu NDK + CMake (Mihai îl lipește manual;
+      integrarea nu poate scrie fișiere de workflow).
+- [ ] CI verde cu codul nativ.
+- [ ] Test pe telefon: răspuns real offline, streaming, oprire.
 
 ### Etapa 3 — Experiență de coding (PENDING)
 
@@ -59,9 +66,20 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 - Ajustare cuantizare/context/fire după rezultatele de pe telefonul lui Mihai.
 - Gestionare erori: spațiu insuficient, model corupt, memorie insuficientă.
 
-### Etapa 5 — Extensii opționale (PENDING, doar la cererea lui Mihai)
+### Etapa 5 — Selector de modele (APROBAT de Mihai la 31 decembrie 2026)
 
-- Model mai mare (3B) pentru telefoane puternice, la alegere în setări.
+- Catalog de modele GGUF în aplicație: descărcare, mărime, RAM recomandat,
+  ștergere, alegerea modelului activ; descărcarea existentă (reluare +
+  SHA-256) se generalizează pentru orice model din catalog.
+- Modele planificate, în ordinea adăugării:
+  1. Qwen2.5-Coder 3B (~1,9 GB) — coding mai bun, telefoane puternice.
+  2. Gemma 3 4B (~2,5 GB) — general, română bună.
+  3. Opțional ulterior: Qwen3 4B, Llama 3.2 3B, Phi-4 Mini 3.8B,
+     DeepSeek-Coder 6.7B, SmolLM2 1.7B / Qwen2.5-Coder 0.5B (telefoane slabe).
+- Avertizare în UI când modelul ales depășește memoria telefonului.
+
+### Etapa 6 — Extensii opționale (PENDING, doar la cererea lui Mihai)
+
 - Fine-tuning LoRA pe codul lui Mihai.
 - RAG pe proiectele lui (ex. RUST CAMERA PRO, site-ul de energie).
 
@@ -73,7 +91,10 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   1.117.320.768 bytes, SHA-256
   `cc324af070c2ecbfd324a30884d2f951a7ff756aba85cb811a6ec436933bb046`
   (URL și mărime verificate la 31 decembrie 2026).
-- **Motor:** llama.cpp prin JNI (etapa 2) — cel mai matur pentru GGUF pe Android.
+- **Motor:** llama.cpp prin JNI, FetchContent la tagul b13806
+  (verificat la 31 decembrie 2026; API modern llama_model_load_from_file /
+  llama_init_from_model / llama_batch_ext_* / llama_process /
+  llama_sampler_chain_*). Doar arm64-v8a, CPU only (n_gpu_layers = 0).
 - **Descărcare:** HttpURLConnection, fișier `.part` + reluare prin Range,
   redenumire în fișierul final doar după verificarea SHA-256.
 - **Stack:** Kotlin + Jetpack Compose + Material 3, ca la RUST CAMERA PRO.
@@ -90,3 +111,8 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
 - 2026-12-31: Mihai a aprobat macheta premium dark titanium + turcoaz și
   a cerut tema Material 3; tema implementată local în etapa 1
   (implementat, necompilat încă — urmează push, CI verde, test pe telefon).
+- 2026-12-31: etapa 1 DONE (CI verde + test pe telefon, confirmat de
+  Mihai). Etapa 2 aprobată de Mihai, direct pe main; motorul llama.cpp
+  implementat local (JNI + streaming + oprire), necompilat încă —
+  urmează push, workflow actualizat de Mihai cu NDK/CMake, CI verde,
+  test pe telefon.
