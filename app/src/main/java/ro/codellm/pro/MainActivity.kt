@@ -121,6 +121,7 @@ fun CodeLlmProApp() {
     val engine = remember { LlamaEngine() }
     var engineLoading by remember { mutableStateOf(false) }
     var generating by remember { mutableStateOf(false) }
+    var generationStatus by remember { mutableStateOf("") }
     var generationJob by remember { mutableStateOf<Job?>(null) }
 
     DisposableEffect(Unit) {
@@ -173,7 +174,10 @@ fun CodeLlmProApp() {
             generating = true
             generationJob = scope.launch {
                 try {
-                    engine.generate(prompt).collect { chunk ->
+                    generationStatus = "Pornesc motorul nativ…"
+                    engine.generate(prompt) { status ->
+                        generationStatus = status
+                    }.collect { chunk ->
                         val current = messages[answerIndex]
                         messages[answerIndex] = current.copy(text = current.text + chunk)
                     }
@@ -197,6 +201,7 @@ fun CodeLlmProApp() {
                     )
                 } finally {
                     generating = false
+                    generationStatus = ""
                     generationJob = null
                 }
             }
@@ -253,6 +258,14 @@ fun CodeLlmProApp() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            if (generating && generationStatus.isNotBlank()) {
+                Text(
+                    text = generationStatus,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
             LazyColumn(
