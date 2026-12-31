@@ -1,5 +1,7 @@
 package ro.codellm.pro
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +35,8 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,14 +106,34 @@ fun CodeLlmProApp() {
     val downloader = remember { ModelDownloader(context) }
     val scope = rememberCoroutineScope()
 
-    var downloadState by remember {
-        mutableStateOf<DownloadState>(
-            if (downloader.isModelReady()) DownloadState.Done else DownloadState.NotStarted
-        )
+    // Etapa 5: selector de modele. Alegerea persistă; implicit 1.5B,
+    // același fișier ca în etapa 1, deci fără redesărcare la migrare.
+    val prefs = remember {
+        context.getSharedPreferences("codellm", Context.MODE_PRIVATE)
     }
-    // Blocare imediată la primul tap; starea UI singură poate fi actualizată
-    // abia la următorul frame și ar permite două lansări rapide.
-    var downloadInProgress by remember { mutableStateOf(false) }
+    var activeModel by remember {
+        mutableStateOf(ModelCatalog.resolve(prefs.getString("active_model_id", null)))
+    }
+    var showModels by remember { mutableStateOf(false) }
+    val downloadStates = remember {
+        mutableStateMapOf<String, DownloadState>().apply {
+            ModelCatalog.models.forEach { model ->
+                put(
+                    model.id,
+                    if (downloader.isReady(model)) DownloadState.Done
+                    else DownloadState.NotStarted
+                )
+            }
+        }
+    }
+    // O singură descărcare pe rând; blocare imediată la primul tap.
+    var downloadingId by remember { mutableStateOf<String?>(null) }
+    val totalRamBytes = remember {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        info.totalMem
+    }
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
@@ -139,19 +164,20 @@ fun CodeLlmProApp() {
             onReady()
             return
         }
-        if (!downloader.isModelReady()) {
+        if (!downloader.isReady(activeModel)) {
             messages.add(
                 ChatMessage(
                     fromUser = false,
-                    text = "Modelul nu e descărcat încă. Descarcă-l mai întâi " +
-                        "din secțiunea de sus, apoi întreabă-mă din nou."
+                    text = "Modelul activ (${activeModel.shortName}) nu e " +
+                        "descărcat încă. Descarcă-l din lista de modele, " +
+                        "apoi întreabă-mă din nou."
                 )
             )
             return
         }
         engineLoading = true
         scope.launch {
-            val ok = engine.load(downloader.modelFile)
+            val ok = engine.load(downloader.modelFile(activeModel))
             engineLoading = false
             if (ok) {
                 onReady()
@@ -171,7 +197,7 @@ fun CodeLlmProApp() {
         messages.add(ChatMessage(fromUser = true, text = question))
         ensureEngineLoaded {
             val history = messages.map { it.fromUser to it.text }
-            val prompt = LlamaEngine.buildChatMlPrompt(history)
+            val prompt = LlamaEngine.buildChatMlPrompt(history, activeModel.shortName)
             val answerIndex = messages.size
             messages.add(ChatMessage(fromUser = false, text = ""))
             generating = true
@@ -192,7 +218,7 @@ fun CodeLlmProApp() {
                         // lungă, excepția urcă și UI-ul arată mesajul clar.
                         if (history.size <= 1) throw e
                         val retryPrompt = LlamaEngine.buildChatMlPrompt(
-                            listOf(true to question)
+                            listOf(true to question), activeModel.shortName
                         )
                         engine.generate(retryPrompt).collect { chunk ->
                             val current = messages[answerIndex]
@@ -226,6 +252,45 @@ fun CodeLlmProApp() {
             }
         }
     }
+    fun startDownload(model: ModelInfo) {
+        if (downloadingId != null) return
+        downloadingId = model.id
+        downloadStates[model.id] = DownloadState.Downloading(0L, model.sizeBytes)
+        scope.launch {
+            downloader.download(model) { state ->
+                downloadStates[model.id] = state
+                if (state is DownloadState.Done || state is DownloadState.Failed) {
+                    downloadingId = null
+                }
+            }
+        }
+    }
+
+    fun activateModel(model: ModelInfo) {
+        if (model.id == activeModel.id || generating || engineLoading) return
+        if (!downloader.isReady(model)) return
+        scope.launch {
+            engineLoading = true
+            engine.close()
+            activeModel = model
+            prefs.edit().putString("active_model_id", model.id).apply()
+            val ok = engine.load(downloader.modelFile(model))
+            engineLoading = false
+            messages.add(
+                ChatMessage(
+                    fromUser = false,
+                    text = if (ok) {
+                        "Am trecut pe modelul ${model.shortName}. " +
+                            "Răspund în continuare offline, direct pe telefon."
+                    } else {
+                        "Nu am putut încărca modelul ${model.shortName}. " +
+                            "Verifică memoria telefonului și încearcă din nou."
+                    }
+                )
+            )
+        }
+    }
+
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, messages.lastOrNull()?.text?.length) {
@@ -234,7 +299,7 @@ fun CodeLlmProApp() {
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { CodeLlmTopBar() },
+        topBar = { CodeLlmTopBar(activeModel.shortName) },
         // Insets-urile de jos le gestionăm explicit pe Column
         // (navigationBarsPadding + imePadding), ca tastatura să nu
         // acopere câmpul de introducere. Cu targetSdk 36 fereastra e
@@ -252,22 +317,30 @@ fun CodeLlmProApp() {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ModelDownloadSection(
-                state = downloadState,
-                onDownloadClick = {
-                    if (!downloadInProgress) {
-                        downloadInProgress = true
-                        downloadState = DownloadState.Downloading(0L, ModelConfig.MODEL_SIZE_BYTES)
-                        scope.launch {
-                            downloader.download {
-                                downloadState = it
-                                if (it is DownloadState.Done || it is DownloadState.Failed) {
-                                    downloadInProgress = false
-                                }
+                model = activeModel,
+                state = downloadStates[activeModel.id] ?: DownloadState.NotStarted,
+                onDownloadClick = { startDownload(activeModel) },
+                onModelsClick = { showModels = !showModels }
+            )
+
+            if (showModels) {
+                ModelCatalogSection(
+                    activeModel = activeModel,
+                    downloadStates = downloadStates,
+                    downloadingId = downloadingId,
+                    totalRamBytes = totalRamBytes,
+                    busy = generating || engineLoading,
+                    onDownload = { startDownload(it) },
+                    onActivate = { activateModel(it) },
+                    onDelete = { model ->
+                        if (model.id != activeModel.id && downloadingId != model.id) {
+                            if (downloader.delete(model)) {
+                                downloadStates[model.id] = DownloadState.NotStarted
                             }
                         }
                     }
-                }
-            )
+                )
+            }
 
             if (engineLoading) {
                 Row(
@@ -381,7 +454,7 @@ fun CodeLlmProApp() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CodeLlmTopBar() {
+fun CodeLlmTopBar(modelShortName: String) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
@@ -422,7 +495,7 @@ fun CodeLlmTopBar() {
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "Qwen2.5-Coder 1.5B · offline",
+                        text = "$modelShortName · offline",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -456,7 +529,12 @@ fun QuickPromptChips(onPromptSelected: (String) -> Unit) {
 }
 
 @Composable
-fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
+fun ModelDownloadSection(
+    model: ModelInfo,
+    state: DownloadState,
+    onDownloadClick: () -> Unit,
+    onModelsClick: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -487,7 +565,8 @@ fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "1,12 GB · rulează local",
+                                text = "${model.shortName} · " +
+                                    "${"%.2f".format(model.sizeGb)} GB · rulează local",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -496,11 +575,12 @@ fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
                 }
                 else -> {
                     Text(
-                        text = "Model: ${ModelConfig.MODEL_NAME}",
+                        text = "Model activ: ${model.displayName}",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Descărcare unică de ~1,1 GB de pe Hugging Face. " +
+                        text = "Descărcare unică de ${"%.2f".format(model.sizeGb)} GB " +
+                            "de pe Hugging Face. " +
                             "După aceea aplicația funcționează complet offline.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -558,6 +638,137 @@ fun ModelDownloadSection(state: DownloadState, onDownloadClick: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Button(onClick = onDownloadClick) { Text("Reîncearcă (reia de unde a rămas)") }
+                }
+            }
+            OutlinedButton(onClick = onModelsClick) { Text("Modele") }
+        }
+    }
+}
+
+@Composable
+fun ModelCatalogSection(
+    activeModel: ModelInfo,
+    downloadStates: Map<String, DownloadState>,
+    downloadingId: String?,
+    totalRamBytes: Long,
+    busy: Boolean,
+    onDownload: (ModelInfo) -> Unit,
+    onActivate: (ModelInfo) -> Unit,
+    onDelete: (ModelInfo) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = "Modele disponibile offline",
+            style = MaterialTheme.typography.titleMedium
+        )
+        ModelCatalog.models.forEach { model ->
+            val state = downloadStates[model.id] ?: DownloadState.NotStarted
+            val isActive = model.id == activeModel.id
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (isActive) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = model.displayName +
+                            if (isActive) " · activ" else "",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = model.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${"%.2f".format(model.sizeGb)} GB · " +
+                            "RAM recomandat ${model.recommendedRamGb} GB · " +
+                            model.license,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (ModelCatalog.exceedsDeviceRam(model, totalRamBytes)) {
+                        Text(
+                            text = "Atenție: telefonul are mai puțină RAM " +
+                                "decât cei ${model.recommendedRamGb} GB recomandați; " +
+                                "modelul poate fi închis de sistem din lipsă de memorie.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    when (state) {
+                        is DownloadState.Downloading -> {
+                            LinearProgressIndicator(
+                                progress = { state.fraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            Text(
+                                text = "${formatMb(state.downloadedBytes)} / " +
+                                    "${formatMb(state.totalBytes)} MB " +
+                                    "(${(state.fraction * 100).toInt()}%)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is DownloadState.Verifying -> Text(
+                            "Verific fișierul (SHA-256)…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        is DownloadState.Failed -> Text(
+                            text = "Descărcarea a eșuat: ${state.message}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        else -> Unit
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when {
+                            isActive && state is DownloadState.Done -> Text(
+                                "Model activ",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            state is DownloadState.Done -> Button(
+                                onClick = { onActivate(model) },
+                                enabled = !busy
+                            ) { Text("Activează") }
+                            downloadingId == model.id -> Text(
+                                "Se descarcă…",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            else -> Button(
+                                onClick = { onDownload(model) },
+                                enabled = downloadingId == null
+                            ) {
+                                Text(
+                                    if (state is DownloadState.Failed) "Reîncearcă"
+                                    else "Descarcă"
+                                )
+                            }
+                        }
+                        if (!isActive && state is DownloadState.Done) {
+                            TextButton(
+                                onClick = { onDelete(model) },
+                                enabled = downloadingId != model.id
+                            ) { Text("Șterge") }
+                        }
+                    }
                 }
             }
         }
