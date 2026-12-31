@@ -58,7 +58,15 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       buffer mic; mmap fără mlock; încărcare cu verificare mărime exactă;
       prompt ChatML extras în ChatMlPrompt.kt + teste JVM (formatare,
       nu inferență); ghid de testare în docs/TESTARE-ETAPA2.md.
-- [ ] CI verde cu codul nativ după audit.
+- [x] Remedieri audit independent (31 decembrie 2026): documentație
+      onestă — calea activă e `LlamaEngine.kt` → `codellm` JNI C++ →
+      llama.cpp, contractul `engine.rs` NU e conectat, arhitectura Rust
+      e direcție aprobată, nu implementare, migrarea nu a început;
+      buget de tokeni reali verificat nativ după tokenizare (cod -2,
+      mesaj clar în UI, conversație păstrată), nu doar limite de
+      caractere; workflow pregătit local cu job separat `rust-check`
+      (cargo test, independent de jobul Android) — de lipit de Mihai.
+- [ ] CI verde cu codul nativ după audit (inclusiv jobul rust-check).
 - [ ] Test pe telefon: răspuns real offline (mod avion), streaming,
       oprire, închidere/redeschidere, memorie — criterii în
       docs/TESTARE-ETAPA2.md. Până atunci etapa 2 NU e finalizată:
