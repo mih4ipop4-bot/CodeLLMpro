@@ -26,10 +26,10 @@ sealed interface DownloadState {
 /**
  * Descarcă modelul GGUF în stocarea internă a aplicației.
  *
- * - Descărcare în fișier temporar (.part), cu reluare simplă prin HTTP Range
- *   dacă descărcarea a fost întreruptă.
- * - La final verifică mărimea exactă și SHA-256; doar atunci redenumește
- *   fișierul temporar în fișierul final al modelului.
+ * - Descărcare în fișier temporar (.part), cu reluare simplă prin HTTP Range.
+ * - Verifică mărimea exactă și SHA-256 înainte de redenumire.
+ * - Un fișier complet cu hash invalid este șters, pentru ca reîncercarea
+ *   să nu reutilizeze permanent conținutul corupt.
  */
 class ModelDownloader(context: Context) {
 
@@ -37,7 +37,6 @@ class ModelDownloader(context: Context) {
     val modelFile: File get() = File(modelsDir, ModelConfig.MODEL_FILE_NAME)
     private val partFile: File get() = File(modelsDir, ModelConfig.MODEL_FILE_NAME + ".part")
 
-    /** Modelul e gata de folosit doar dacă fișierul final există și are mărimea corectă. */
     fun isModelReady(): Boolean =
         modelFile.exists() && modelFile.length() == ModelConfig.MODEL_SIZE_BYTES
 
@@ -66,22 +65,26 @@ class ModelDownloader(context: Context) {
         if (existing == ModelConfig.MODEL_SIZE_BYTES) return
         if (existing > ModelConfig.MODEL_SIZE_BYTES) partFile.delete()
 
+        val resumeFrom = if (existing > ModelConfig.MODEL_SIZE_BYTES) 0L else existing
         val connection = (URL(ModelConfig.MODEL_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 60_000
             instanceFollowRedirects = true
-            if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
+            if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
         }
         try {
-            val append = existing > 0 && connection.responseCode == HttpURLConnection.HTTP_PARTIAL
-            if (!append && connection.responseCode != HttpURLConnection.HTTP_OK) {
-                error("Serverul a răspuns cu codul ${connection.responseCode}.")
+            val response = connection.responseCode
+            val append = resumeFrom > 0 && response == HttpURLConnection.HTTP_PARTIAL
+            if (!append && response != HttpURLConnection.HTTP_OK) {
+                error("Serverul a răspuns cu codul $response.")
             }
-            var downloaded = if (append) existing else 0L
+            // Dacă serverul ignoră Range, începe un fișier nou, nu adăuga
+            // răspunsul complet peste fragmentul vechi.
+            var downloaded = if (append) resumeFrom else 0L
             connection.inputStream.use { input ->
                 FileOutputStream(partFile, append).use { output ->
                     val buffer = ByteArray(256 * 1024)
-                    var lastReport = 0L
+                    var lastReport = downloaded
                     while (true) {
                         coroutineContext.ensureActive()
                         val read = input.read(buffer)
@@ -102,8 +105,9 @@ class ModelDownloader(context: Context) {
     }
 
     private fun verifyPartFile() {
-        check(partFile.length() == ModelConfig.MODEL_SIZE_BYTES) {
-            "Mărime incorectă: ${partFile.length()} bytes, așteptat ${ModelConfig.MODEL_SIZE_BYTES}."
+        val actualSize = partFile.length()
+        check(actualSize == ModelConfig.MODEL_SIZE_BYTES) {
+            "Mărime incorectă: $actualSize bytes, așteptat ${ModelConfig.MODEL_SIZE_BYTES}."
         }
         val digest = MessageDigest.getInstance("SHA-256")
         partFile.inputStream().use { input ->
@@ -115,8 +119,11 @@ class ModelDownloader(context: Context) {
             }
         }
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        check(sha256 == ModelConfig.MODEL_SHA256) {
-            "SHA-256 nu corespunde; fișierul descărcat e corupt. Șterge și reîncearcă."
+        if (sha256 != ModelConfig.MODEL_SHA256) {
+            // Fișierul are deja dimensiunea completă, deci nu mai poate fi
+            // reparat prin Range-resume. Eliminăm doar acest fragment complet corupt.
+            partFile.delete()
+            error("SHA-256 nu corespunde; fișierul corupt a fost șters. Descarcă din nou.")
         }
     }
 }
