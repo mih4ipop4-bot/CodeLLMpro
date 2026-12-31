@@ -306,7 +306,15 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             const bool want_logits = last_logits && i == count - 1;
             if (!llama_batch_ext_set_output_logits(batch, idx, want_logits)) return false;
         }
-        return llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
+        report_status(("Încep procesarea llama.cpp la poziția " +
+                       std::to_string(first_pos) + " (" +
+                       std::to_string(count) + " tokeni)…").c_str());
+        const int32_t decode_result =
+                llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+        report_status(("Procesarea llama.cpp s-a încheiat la poziția " +
+                       std::to_string(first_pos) + ", cod " +
+                       std::to_string(decode_result)).c_str());
+        return decode_result == 0;
     };
 
     report_status("Evaluez promptul în llama.cpp…");
@@ -336,6 +344,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         llama_batch_ext_free(batch);
         return -1;
     }
+    report_status("Inițializez samplerul pentru primul token…");
     auto add_sampler = [&](llama_sampler * s) -> bool {
         if (s == nullptr) return false;
         llama_sampler_chain_add(sampler, s);
@@ -360,6 +369,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return -2;  // promptul a consumat tot contextul
     }
 
+    report_status("Sampler inițializat. Încep generarea tokenilor…");
     std::string pending;
     jint result = 0;
     for (int32_t generated = 0; generated < max_new; ++generated) {
@@ -367,8 +377,13 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             result = 1;
             break;
         }
+        if (generated == 0) report_status("Calculez primul token…");
         const llama_token token =
                 llama_sampler_sample(sampler, g_engine.ctx, -1);
+        if (generated == 0) {
+            report_status(("Primul token calculat: " +
+                           std::to_string(static_cast<int32_t>(token))).c_str());
+        }
         if (token == LLAMA_TOKEN_NULL ||
             llama_vocab_is_eog(g_engine.vocab, token)) {
             break;
