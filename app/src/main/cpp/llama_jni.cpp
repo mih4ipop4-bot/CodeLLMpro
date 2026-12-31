@@ -230,7 +230,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             g_engine.vocab, prompt_str.c_str(),
             static_cast<int32_t>(prompt_str.size()),
             prompt_tokens.data(), n_prompt_max,
-            /*add_special=*/false, /*parse_special=*/true);
+            /*add_special=*/true, /*parse_special=*/true);
     int32_t n_prompt_tokens = n_prompt;
     if (n_prompt_tokens < 0 && n_prompt_tokens != INT32_MIN) {
         // Buffer prea mic: valoarea negativă e numărul de tokeni necesari.
@@ -239,7 +239,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
                 g_engine.vocab, prompt_str.c_str(),
                 static_cast<int32_t>(prompt_str.size()),
                 prompt_tokens.data(), -n_prompt_tokens,
-                /*add_special=*/false, /*parse_special=*/true);
+                /*add_special=*/true, /*parse_special=*/true);
     }
     if (n_prompt_tokens <= 0) {
         LOGE("Tokenizarea promptului a eșuat (%d)", n_prompt_tokens);
@@ -247,6 +247,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
     prompt_tokens.resize(n_prompt_tokens);
     const int32_t n_prompt_final = n_prompt_tokens;
+    LOGI("Prompt tokenizat: %d tokeni", n_prompt_final);
 
     // Buget de tokeni reali (nu caractere): promptul trebuie să lase
     // rezerva minimă de generare în contextul de 2048. Peste buget:
@@ -300,6 +301,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     }
 
     // Sampler: top-k 40, top-p 0.9, temperatură 0.7.
+    LOGI("Începe generarea; prompt=%d tokeni", n_prompt_final);
     llama_sampler * sampler = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
     if (sampler == nullptr) {
@@ -348,13 +350,16 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         int32_t piece_len = llama_token_to_piece(
                 g_engine.vocab, token, piece.data(),
                 static_cast<int32_t>(piece.size()),
-                /*lstrip=*/0, /*special=*/false);
+                /*lstrip=*/0, /*special=*/true);
         if (piece_len < 0 && piece_len != INT32_MIN) {
             piece.resize(-piece_len);
             piece_len = llama_token_to_piece(
                     g_engine.vocab, token, piece.data(),
                     static_cast<int32_t>(piece.size()),
-                    /*lstrip=*/0, /*special=*/false);
+                    /*lstrip=*/0, /*special=*/true);
+        }
+        if (generated < 8 || generated % 32 == 0) {
+            LOGI("Generare progres: token=%d, piece_len=%d", generated, piece_len);
         }
         if (piece_len > 0) {
             pending.append(piece.data(), piece_len);
