@@ -80,12 +80,24 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
       fără funcționalități noi și fără Etapa 3 înainte de închiderea lui.
 - [ ] PR către codellmpro-development doar după validarea pe telefon.
 
-### Etapa 3 — Experiență de coding (PENDING)
+### Etapa 3 — Experiență de coding (IN PROGRESS, interfață după macheta lui Mihai, 31 decembrie 2026)
 
-- Evidențiere de sintaxă pentru blocurile de cod din răspunsuri.
-- Buton de copiere pentru cod, istoric de conversații salvat local.
-- Prompturi presetate: „Explică codul", „Corectează eroarea",
-  „Scrie o funcție Kotlin…".
+- [x] Interfață după machetă: ModalNavigationDrawer cu logo + model
+      activ, buton „Chat nou", ISTORIC CHAT, card compact „Model local
+      verificat", Setări și Ajutor; top bar cu hamburger, titlu,
+      punct verde „Offline" și buton +; input „Scrie un mesaj..."
+      cu atașament/microfon vizuale („în curând" la apăsare).
+- [x] Istoric conversații salvat local (conversations.json în
+      filesDir): chat nou, deschidere din istoric, titlu din prima
+      întrebare, ștergere (iconiță sau apăsare lungă), persistă la
+      redeschidere.
+- [x] Blocuri de cod ```limbaj randate separat: fundal închis,
+      limbaj afișat, evidențiere sintactică simplă (cuvinte-cheie,
+      șiruri, comentarii, numere), buton Copiază.
+- [x] Setări (model activ + selectorul de modele) și Ajutor în română.
+- [x] Teste JVM: parsare blocuri de cod, evidențiere, serializare
+      istoric (diacritice, ghilimele, cod).
+- [ ] CI verde + test pe telefon înainte de DONE.
 
 ### Etapa 4 — Testare și optimizare pe telefon (PENDING)
 
