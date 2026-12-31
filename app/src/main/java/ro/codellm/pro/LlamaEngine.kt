@@ -75,10 +75,13 @@ class LlamaEngine {
         val job = launch(Dispatchers.Default) {
             val result = nativeGenerate(prompt.toByteArray(Charsets.UTF_8)) { text -> trySend(text) }
             close(
-                if (result < 0) {
-                    IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
-                } else {
-                    null
+                when {
+                    // Prompt peste bugetul de 2048 tokeni (verificat nativ,
+                    // pe tokeni reali): mesaj clar, conversație păstrată.
+                    PromptBudget.isPromptTooLong(result) -> PromptTooLongException()
+                    result < 0 ->
+                        IllegalStateException("Generarea a eșuat în motorul llama.cpp.")
+                    else -> null
                 }
             )
         }
