@@ -9,9 +9,10 @@ package ro.codellm.pro
  */
 object ChatMlPrompt {
 
-    const val SYSTEM_PROMPT =
+    /** Identitatea se adaptează modelului activ din selector. */
+    fun systemPrompt(modelName: String): String =
         "Ești CODE LLM PRO, un asistent de coding offline care rulează local " +
-            "pe telefon, cu modelul Qwen2.5-Coder 1.5B prin llama.cpp. " +
+            "pe telefon, cu modelul $modelName prin llama.cpp. " +
             "Dacă ești întrebat ce model ești, răspunde exact asta. " +
             "Răspunde în limba română, clar și concis. " +
             "Ești specializat în Kotlin, Jetpack Compose, Android și Rust. " +
@@ -19,6 +20,8 @@ object ChatMlPrompt {
             "și explică pe scurt de ce funcționează. " +
             "Nu inventa biblioteci sau funcții care nu există. " +
             "Dacă nu ești sigur, spune-o cinstit."
+
+    val SYSTEM_PROMPT: String get() = systemPrompt(ModelCatalog.defaultModel.shortName)
 
     /** Limite prudente pentru contextul nativ de 2048 de tokeni. */
     const val MAX_HISTORY_MESSAGES = 8
@@ -39,7 +42,10 @@ object ChatMlPrompt {
      * curentă se păstrează; doar dacă singură depășește [MAX_CURRENT_CHARS]
      * i se trunchiază mijlocul, cu marcaj explicit.
      */
-    fun build(history: List<Pair<Boolean, String>>): String {
+    fun build(
+        history: List<Pair<Boolean, String>>,
+        modelName: String = ModelCatalog.defaultModel.shortName
+    ): String {
         val bounded = history.mapIndexed { index, (fromUser, text) ->
             if (index == history.lastIndex) fromUser to truncateCurrent(text)
             else fromUser to text
@@ -52,7 +58,7 @@ object ChatMlPrompt {
         }
         return buildString {
             append("<|im_start|>system\n")
-            append(SYSTEM_PROMPT)
+            append(systemPrompt(modelName))
             append("<|im_end|>\n")
             for ((fromUser, text) in recent) {
                 append(if (fromUser) "<|im_start|>user\n" else "<|im_start|>assistant\n")
