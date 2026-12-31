@@ -134,3 +134,18 @@ Acest fișier e jurnalul de bord al proiectului: etape, stare, decizii.
   vectorială (</> turcoaz pe charcoal-blue, ca macheta aprobată) și
   README profesional de repo (badge-uri, arhitectură, roadmap 1-6).
   Implementat local, urmează push + CI verde + test pe telefon.
+
+
+## Jurnal — audit independent Etapa 2 (31 decembrie 2026)
+
+- JNI/Unicode: eliminat UTF-8 modificat (`NewStringUTF`/`GetStringUTFChars`);
+  textul trece ca octeți UTF-8 standard, inclusiv emoji 4-octeți.
+- Ciclu de viață: id de sesiune la încărcare/închidere; dispose asincron
+  vechi nu mai poate elibera un motor nou-încărcat.
+- Context: întrebarea curentă uriașă se trunchiază controlat (cap+coadă),
+  cu teste unitare JVM.
+- Rust: contract `InferenceEngine` pregătit în `native-core/src/engine.rs`
+  (neconectat) + propunere de integrare în
+  `docs/ARHITECTURA-RUST-LLAMA.md`, de aprobat. Fundația Rust păstrată.
+- Etapa 2 rămâne IN PROGRESS: inferența pe telefon NU a fost testată;
+  PR către `codellmpro-development` doar după validarea pe dispozitiv.
