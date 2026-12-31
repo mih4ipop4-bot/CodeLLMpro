@@ -200,7 +200,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeLoad(
 // reali, nu pe caractere; nu se decodează nimic în acest caz.
 JNIEXPORT jint JNICALL
 Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
-        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt, jobject callback) {
+        JNIEnv * env, jobject /*thiz*/, jbyteArray prompt,
+        jobject callback, jobject status_callback) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
         LOGE("Generare fără model încărcat");
@@ -218,6 +219,26 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return -1;
     }
     env->DeleteLocalRef(callback_class);
+
+    jclass status_class = env->GetObjectClass(status_callback);
+    jmethodID on_status = env->GetMethodID(
+            status_class, "onStatus", "(Ljava/lang/String;)V");
+    if (on_status == nullptr) {
+        LOGE("Callback-ul de status nu are metoda onStatus(String)");
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(status_class);
+        return -1;
+    }
+    env->DeleteLocalRef(status_class);
+    auto report_status = [&](const char * message) {
+        jstring value = string_from_utf8(env, message);
+        if (value != nullptr) {
+            env->CallVoidMethod(status_callback, on_status, value);
+            env->DeleteLocalRef(value);
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    };
+    report_status("Pregătesc promptul…");
 
     std::string prompt_str;
     if (!bytes_from_jbyte_array(env, prompt, prompt_str)) return -1;
@@ -248,6 +269,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
     prompt_tokens.resize(n_prompt_tokens);
     const int32_t n_prompt_final = n_prompt_tokens;
     LOGI("Prompt tokenizat: %d tokeni", n_prompt_final);
+    report_status(("Prompt tokenizat: " + std::to_string(n_prompt_final) + " tokeni").c_str());
 
     // Buget de tokeni reali (nu caractere): promptul trebuie să lase
     // rezerva minimă de generare în contextul de 2048. Peste buget:
@@ -285,6 +307,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         return llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
     };
 
+    report_status("Evaluez promptul în llama.cpp…");
     // Promptul, în bucăți de kBatchSize; logits doar la ultimul token.
     for (int32_t offset = 0; offset < n_prompt_final; offset += kBatchSize) {
         if (g_stop.load()) {
@@ -292,6 +315,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
             return 1;
         }
         const int32_t chunk = std::min(kBatchSize, n_prompt_final - offset);
+        report_status(("Evaluez promptul: " + std::to_string(offset + chunk) +
+                       "/" + std::to_string(n_prompt_final) + " tokeni").c_str());
         const bool is_last = offset + chunk == n_prompt_final;
         if (!decode_tokens(prompt_tokens.data() + offset, chunk, offset, is_last)) {
             LOGE("llama_process a eșuat la prompt (offset %d)", offset);
@@ -302,6 +327,7 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
 
     // Sampler: top-k 40, top-p 0.9, temperatură 0.7.
     LOGI("Începe generarea; prompt=%d tokeni", n_prompt_final);
+    report_status("Prompt evaluat. Generez primul token…");
     llama_sampler * sampler = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
     if (sampler == nullptr) {
@@ -360,6 +386,8 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         }
         if (generated < 8 || generated % 32 == 0) {
             LOGI("Generare progres: token=%d, piece_len=%d", generated, piece_len);
+            report_status(("Generez răspunsul: " + std::to_string(generated + 1) +
+                           " tokeni").c_str());
         }
         if (piece_len > 0) {
             pending.append(piece.data(), piece_len);
