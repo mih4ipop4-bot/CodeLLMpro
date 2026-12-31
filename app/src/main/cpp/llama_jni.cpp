@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -41,7 +42,9 @@ std::atomic<int64_t> g_session{0};
 bool g_backend_ready = false;
 
 constexpr int32_t kContextSize = 2048;
-constexpr int32_t kBatchSize = 512;
+// Batch conservator pentru primul test pe Android: reduce memoria temporară
+// și permite izolarea blocajelor în segmente mici de prompt.
+constexpr int32_t kBatchSize = 32;
 constexpr int32_t kMaxNewTokens = 512;
 
 void free_engine_locked() {
@@ -309,16 +312,27 @@ Java_ro_codellm_pro_LlamaEngine_nativeGenerate(
         report_status(("Încep procesarea llama.cpp la poziția " +
                        std::to_string(first_pos) + " (" +
                        std::to_string(count) + " tokeni)…").c_str());
+        const auto decode_started = std::chrono::steady_clock::now();
+        LOGI("Începe llama_process: poziție=%d, batch=%d, logits_final=%d",
+             first_pos, count, last_logits ? 1 : 0);
         const int32_t decode_result =
                 llama_process(g_engine.ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+        const auto decode_elapsed =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - decode_started).count();
+        LOGI("llama_process terminat: poziție=%d, cod=%d, durată=%lld ms",
+             first_pos, decode_result, static_cast<long long>(decode_elapsed));
         report_status(("Procesarea llama.cpp s-a încheiat la poziția " +
                        std::to_string(first_pos) + ", cod " +
-                       std::to_string(decode_result)).c_str());
+                       std::to_string(decode_result) + ", " +
+                       std::to_string(decode_elapsed) + " ms").c_str());
+        // llama_process: 0 = succes; 1 = fără slot KV; 2 = întrerupt;
+        // valorile negative indică batch invalid sau eroare fatală.
         return decode_result == 0;
     };
 
     report_status("Evaluez promptul în llama.cpp…");
-    // Promptul, în bucăți de kBatchSize; logits doar la ultimul token.
+    // Promptul, în bucăți mici de kBatchSize; logits doar la ultimul token.
     for (int32_t offset = 0; offset < n_prompt_final; offset += kBatchSize) {
         if (g_stop.load()) {
             llama_batch_ext_free(batch);
