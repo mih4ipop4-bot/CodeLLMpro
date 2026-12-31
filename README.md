@@ -76,6 +76,15 @@ noi per răspuns, fire de calcul adaptate la procesor.
 Modelul **nu** este inclus în APK — se descarcă o singură dată, la
 prima pornire, și rămâne pe dispozitiv.
 
+## Modele
+
+Pe lângă modelul activ, alte modele GGUF pot rula pe telefon prin
+llama.cpp (Qwen2.5-Coder 3B/7B, Gemma 3, Llama 3.2, Phi-4 Mini și
+altele) — lista completă, cu mărimi, RAM recomandat și cum alegi
+modelul după telefon și scop, e în
+[`docs/MODELE-TELEFON.md`](docs/MODELE-TELEFON.md). Selectorului de
+modele din etapa 5 îi revine adăugarea lor în aplicație.
+
 ## Cum rulezi
 
 1. Deschide tab-ul **Actions** al repo-ului și alege cel mai recent
