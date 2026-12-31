@@ -121,8 +121,8 @@ fun CodeLlmProApp() {
 
     DisposableEffect(Unit) {
         onDispose {
-            engine.stop()
-            scope.launch { engine.close() }
+            // scope-ul poate fi anulat la dispose: închidere pe fir separat.
+            engine.dispose()
         }
     }
 
@@ -178,6 +178,8 @@ fun CodeLlmProApp() {
                             text = "(generare oprită)"
                         )
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val current = messages[answerIndex]
                     messages[answerIndex] = current.copy(
