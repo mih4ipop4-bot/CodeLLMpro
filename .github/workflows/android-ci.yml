@@ -21,7 +21,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rust-check:
+    name: Rust unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path native-core/Cargo.toml
+
   build:
+    name: Android debug build and JVM tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
